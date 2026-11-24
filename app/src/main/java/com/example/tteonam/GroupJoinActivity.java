@@ -1,12 +1,8 @@
 package com.example.tteonam;
 
-import android.Manifest;
-import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
@@ -14,12 +10,9 @@ import android.widget.EditText;
 import android.widget.Toast;
 
 import com.example.tteonam.auth.AuthenticatedActivity;
-
-import androidx.activity.result.ActivityResultCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -50,27 +43,6 @@ public class GroupJoinActivity extends AuthenticatedActivity {
         //코드 넣는 editText 모두 인플레이션
         boxes = new EditText[]{binding.etCode1, binding.etCode2, binding.etCode3,
                 binding.etCode4, binding.etCode5, binding.etCode6};
-
-        //카메라 권한 허용 요청
-        ActivityResultLauncher<String> cameraLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), new ActivityResultCallback<Boolean>() {
-            @Override
-            public void onActivityResult(Boolean cameraOk) {
-                if(cameraOk) {
-                    Log.d("TN","camera permission OK");
-                }
-                else {
-                    Toast.makeText(GroupJoinActivity.this, "카메라 권한이 없어 QR을 읽을 수 없어요.", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-
-        //permission 여부 확인
-        if(ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED){
-
-        }
-        else{
-            cameraLauncher;
-        }
 
         for(int i = 0; i < boxes.length; i++) {
             final int index = i;

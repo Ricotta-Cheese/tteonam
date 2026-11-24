@@ -34,11 +34,7 @@ import com.journeyapps.barcodescanner.DefaultDecoderFactory;
 
 import java.util.Collections;
 
-<<<<<<< HEAD
-// 초대 QR을 스캔하거나 6자리 코드를 입력해 joinTrip을 호출한다.
-=======
 // 초대 QR을 스캔하거나 6자리 영숫자 코드를 입력해 joinTrip을 호출한다.
->>>>>>> origin/main
 public class GroupJoinActivity extends AuthenticatedActivity {
     private ActivityGroupJoinBinding binding;
     private EditText[] boxes;

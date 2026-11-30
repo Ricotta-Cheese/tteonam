@@ -68,6 +68,8 @@ android {
 
     buildTypes {
         debug {
+            // [병합 전] buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "true")
+            // [병합 전] buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"10.0.2.2\"")
             buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useFirebaseEmulator.toString())
             buildConfigField("String", "FIREBASE_EMULATOR_HOST", quoted(firebaseEmulatorHost))
         }
@@ -108,6 +110,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
 
+    // [병합 전] implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // 촬영(CameraX)·위치·임시 저장(Room)
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
@@ -123,4 +126,44 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
+// [병합 전] //    camerax
+// [병합 전]     var camerax_version = "1.7.0-rc01"
+// [병합 전]     implementation("androidx.camera:camera-core:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-camera2:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-lifecycle:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-video:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-view:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-mlkit-vision:${camerax_version}")
+// [병합 전]     implementation("androidx.camera:camera-extensions:${camerax_version}")
+// [병합 전] //    play service location
+// [병합 전]     implementation("com.google.android.gms:play-services-location:21.4.0")
+// [병합 전] //    ml kit (앱과 함께 번들로 묶기)
+// [병합 전]     // Use this dependency to bundle the model with your app
+// [병합 전]     implementation("com.google.mlkit:image-labeling:17.0.9")
+// [병합 전]     // Firebase BoM · auth · firestore 는 위 libs.firebase.* 로 이미 선언 (merge-test에서 중복 제거)
+// [병합 전]     // When using the BoM, don't specify versions in Firebase dependencies
+// [병합 전]     implementation("com.google.firebase:firebase-analytics")
+// [병합 전]     // Add the dependencies for any other desired Firebase products
+// [병합 전]     // https://firebase.google.com/docs/android/setup#available-libraries
+// [병합 전]     // Add the dependency for the Firebase Authentication library
+// [병합 전]     // When using the BoM, you don't specify versions in Firebase library dependencies
+// [병합 전]     // Also add the dependencies for the Credential Manager libraries and specify their versions
+// [병합 전]     implementation("androidx.credentials:credentials:1.3.0")
+// [병합 전]     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+// [병합 전]     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+// [병합 전]     // Add the dependency for the Cloud Storage library
+// [병합 전]     // When using the BoM, you don't specify versions in Firebase library dependencies
+// [병합 전]     implementation("com.google.firebase:firebase-storage")
+// [병합 전]     // FirebaseUI Storage only
+// [병합 전]     implementation("com.firebaseui:firebase-ui-storage:9.0.0")
+// [병합 전]     // For @GlideModule
+// [병합 전]     annotationProcessor("com.github.bumptech.glide:compiler:4.16.0")
+// [병합 전]     // room
+// [병합 전]     val room_version = "2.8.5"
+// [병합 전]     implementation("androidx.room:room-runtime:$room_version")
+// [병합 전]     annotationProcessor("androidx.room:room-compiler:$room_version")
+// [병합 전]     // Declare the dependency for the Cloud Firestore library
+// [병합 전]     // When using the BoM, you don't specify versions in Firebase library dependencies
+// [병합 전]     implementation("com.firebaseui:firebase-ui-firestore:9.0.0")
+// [병합 전]     implementation("androidx.paging:paging-runtime:3.5.3")
 }

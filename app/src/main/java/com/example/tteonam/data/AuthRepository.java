@@ -42,11 +42,13 @@ public class AuthRepository {
 
     @NonNull
     public Task<AuthResult> signIn(@NonNull String email, @NonNull String password) {
+        // [병합 전] return auth.signInWithEmailAndPassword(email, password);
         return TnLog.track(TnLog.AUTH, "signIn", auth.signInWithEmailAndPassword(email, password));
     }
 
     @NonNull
     public Task<AuthResult> signUp(@NonNull String email, @NonNull String password) {
+        // [병합 전] return auth.createUserWithEmailAndPassword(email, password);
         return TnLog.track(TnLog.AUTH, "signUp", auth.createUserWithEmailAndPassword(email, password));
     }
 
@@ -57,6 +59,7 @@ public class AuthRepository {
 
     @NonNull
     public Task<DocumentSnapshot> loadProfile(@NonNull String uid) {
+        // [병합 전] return profileRef(uid).get();
         return TnLog.track(TnLog.AUTH, "loadProfile", profileRef(uid).get());
     }
 
@@ -64,6 +67,7 @@ public class AuthRepository {
     // users/{uid}는 닉네임과 생성·수정 시각만 저장한다.
     public Task<Void> createProfileIfMissing(@NonNull String uid, @NonNull String nickname) {
         DocumentReference ref = profileRef(uid);
+        // [병합 전] return db.runTransaction(transaction -> {
         return TnLog.track(TnLog.AUTH, "createProfile", db.runTransaction(transaction -> {
             DocumentSnapshot existing = transaction.get(ref);
             if (!existing.exists()) {

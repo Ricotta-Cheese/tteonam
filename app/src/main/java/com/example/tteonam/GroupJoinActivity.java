@@ -33,9 +33,11 @@ import com.journeyapps.barcodescanner.BarcodeCallback;
 import com.journeyapps.barcodescanner.DefaultDecoderFactory;
 
 import java.util.Collections;
+// [병합 전] import androidx.appcompat.app.AppCompatActivity;
 
 // 초대 QR을 스캔하거나 6자리 영숫자 코드를 입력해 joinTrip을 호출한다.
 public class GroupJoinActivity extends AuthenticatedActivity {
+    // [병합 전] ActivityGroupJoinBinding binding;
     private ActivityGroupJoinBinding binding;
     private EditText[] boxes;
     private boolean joining = false;
@@ -78,6 +80,7 @@ public class GroupJoinActivity extends AuthenticatedActivity {
         setContentView(binding.getRoot());
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (v, insets) -> {
+            // [병합 전] Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             Insets systemBars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -98,8 +101,12 @@ public class GroupJoinActivity extends AuthenticatedActivity {
                     //코드 하나를 작성했을 때 다음 칸으로 이동
                     if (boxes[index].getText().length() == 1 && index < boxes.length - 1) {
                         boxes[index + 1].requestFocus();
+                    // [병합 전] }
+                    // [병합 전] else if (boxes[index].getText().length() == 1 && index == boxes.length-1){
                     } else if (boxes[index].getText().length() == 1 && index == boxes.length - 1) {
                         boxes[index].clearFocus();
+                        // [병합 전] InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                        // [병합 전] imm.hideSoftInputFromWindow(boxes[index].getWindowToken(), 0);
                         hideKeyboard(boxes[index]);
                     }
                     binding.btnJoin.setEnabled(!joining && InviteCodes.isValid(currentCode()));
@@ -127,6 +134,11 @@ public class GroupJoinActivity extends AuthenticatedActivity {
             });
         }
 
+        // [병합 전] //back버튼
+        // [병합 전] binding.btnBack.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         finish();
         binding.btnJoin.setOnClickListener(v -> {
             String code = currentCode();
             if (InviteCodes.isValid(code)) {

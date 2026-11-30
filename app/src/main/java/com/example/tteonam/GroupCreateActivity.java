@@ -37,7 +37,16 @@ import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+// [병합 전] import androidx.activity.result.contract.ActivityResultContract;
+// [병합 전] import androidx.appcompat.app.AppCompatActivity;
+// [병합 전] import java.util.Random;
 
+// [병합 전] public class GroupCreateActivity extends AppCompatActivity {
+// [병합 전]     ActivityGroupCreateBinding binding;
+// [병합 전]     private long startDate;
+// [병합 전]     private long endDate;
+// [병합 전]     private long currentTime;
+// [병합 전]     private String inviteCode;
 // 여행(그룹) 만들기: createTrip → (사진을 골랐으면) 대표 이미지 업로드 + updateTrip
 public class GroupCreateActivity extends AuthenticatedActivity {
     public static final String EXTRA_TRIP_ID = "tripId";
@@ -71,6 +80,7 @@ public class GroupCreateActivity extends AuthenticatedActivity {
         setContentView(binding.getRoot());
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (v, insets) -> {
+            // [병합 전] Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             Insets systemBars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -85,12 +95,14 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                     //잠금 이미지선택 layout을 품
                     binding.imageArea.setEnabled(true);
                     //사용자가 안 고르고 뒤로 나가면 null
+                    // [병합 전] if (uri == null) return;
                     if (uri == null) {
                         TnLog.d(TnLog.GROUP, "대표 사진 선택 취소");
                         return;
                     }
                     TnLog.d(TnLog.GROUP, "대표 사진 선택됨");
 
+                    // [병합 전] photoUri = uri;                        //완료 버튼에서 넘기려고 저장
                     photoUri = uri;                        //완료 버튼에서 업로드하려고 저장
                     coverAssetId = null;                   //사진이 바뀌면 새 파일로 올린다
                     binding.ivGroupImage.setImageURI(uri);      //미리보기
@@ -98,6 +110,12 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                 });
 
         //back버튼
+        // [병합 전] binding.btnBack.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         finish();
+        // [병합 전]     }
+        // [병합 전] });
         binding.btnBack.setOnClickListener(view -> finish());
 
         //사진 첨부 영역 누르면 사진 선택기 띄우기
@@ -114,6 +132,7 @@ public class GroupCreateActivity extends AuthenticatedActivity {
         binding.etTitle.addTextChangedListener(new TextWatcher() {
             @Override
             public void afterTextChanged(Editable editable) {
+                // [병합 전] binding.btnDone.setEnabled(isDone());
                 updateDoneButton();
             }
 
@@ -142,6 +161,8 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                     .build();
 
             picker.addOnPositiveButtonClickListener(selection -> {
+                // [병합 전] startDate = selection.first;
+                // [병합 전] endDate = selection.second;
                 if (selection.first == null || selection.second == null) return;
                 startDateUtc = selection.first;
                 endDateUtc = selection.second;
@@ -149,25 +170,42 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                 SimpleDateFormat fmt = new SimpleDateFormat("yyyy.MM.dd.", Locale.KOREA);
                 fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
 
+                // [병합 전] binding.tvStartDate.setText(fmt.format(new Date(startDate)));
+                // [병합 전] binding.tvEndDate.setText(fmt.format(new Date(endDate)));
                 binding.tvStartDate.setText(fmt.format(new Date(startDateUtc)));
                 binding.tvEndDate.setText(fmt.format(new Date(endDateUtc)));
                 TnLog.d(TnLog.GROUP, "여행 기간 선택: " + fmt.format(new Date(startDateUtc))
                         + " ~ " + fmt.format(new Date(endDateUtc)));
 
+                // [병합 전] binding.btnDone.setEnabled(isDone());
                 updateDoneButton();
             });
 
             //달력이 닫힐 때 잠금 풀어줌
+            // [병합 전] picker.addOnDismissListener(dialogInterface -> {
+            // [병합 전]     binding.layoutDateRange.setEnabled(true);
+            // [병합 전] });
             picker.addOnDismissListener(dialogInterface -> binding.layoutDateRange.setEnabled(true));
 
             picker.show(getSupportFragmentManager(), "DATE_PICKER");
         });
 
         //done버튼
+        // [병합 전] binding.btnDone.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
         binding.btnDone.setOnClickListener(view -> createTrip());
         updateDoneButton();
     }
 
+    // [병합 전] setResult(RESULT_OK, new Intent()
+    // [병합 전]         .putExtra("groupName",binding.etTitle.getText().toString())
+    // [병합 전]         .putExtra("startDate",startDate)
+    // [병합 전]         .putExtra("endDate",endDate)
+    // [병합 전]         .putExtra("inviteCode",makeInviteCode())
+    // [병합 전]         .putExtra("currentTime",currentTime)
+    // [병합 전]         .putExtra("groupImage",photoUri != null ? photoUri.toString() : null));
+    // [병합 전] finish();
     private boolean isDone() {
         String title = binding.etTitle.getText() == null ? "" : binding.etTitle.getText().toString().trim();
         return startDateUtc != 0 && endDateUtc != 0 && !title.isEmpty() && title.length() <= MAX_NAME_LENGTH;
@@ -213,6 +251,9 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                 });
     }
 
+    // [병합 전] private boolean isDone() {
+    // [병합 전]     boolean isDoneText = !binding.etTitle.getText().toString().trim().isEmpty();
+    // [병합 전]     return (startDate!=0 && isDoneText);
     // 여행은 이미 만들어졌으므로 대표 이미지가 실패해도 화면은 넘어간다.
     private void uploadCover(@NonNull String tripId) {
         if (coverAssetId == null) {
@@ -233,12 +274,20 @@ public class GroupCreateActivity extends AuthenticatedActivity {
                 });
     }
 
+    // [병합 전] private String makeInviteCode() {
+    // [병합 전]     String alpha = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    // [병합 전]     Random random = new Random();
+    // [병합 전]     StringBuilder sb = new StringBuilder();
+    // [병합 전]     for(int i=0; i<6; i++) {
+    // [병합 전]         sb.append(alpha.charAt(random.nextInt(alpha.length())));
     private void finishWithTrip(@NonNull String tripId) {
         TnLog.i(TnLog.GROUP, "여행 생성 화면 종료: " + tripId);
         setResult(RESULT_OK, new Intent().putExtra(EXTRA_TRIP_ID, tripId));
         finish();
     }
+    // [병합 전] inviteCode = sb.toString();
 
+    // [병합 전] currentTime = System.currentTimeMillis();
     private void setSaving(boolean value) {
         saving = value;
         binding.btnDone.setText(value ? "만드는 중…" : "완료");
@@ -248,6 +297,7 @@ public class GroupCreateActivity extends AuthenticatedActivity {
         updateDoneButton();
     }
 
+    // [병합 전] return inviteCode;
     // UTC 자정 값의 연·월·일을 기기 시간대의 같은 날짜 00:00으로 옮긴다.
     static long localStartOfDay(long utcMidnight, @NonNull TimeZone zone) {
         Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));

@@ -53,9 +53,36 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+// [병합 전] import android.graphics.Bitmap;
+// [병합 전] import android.graphics.BitmapFactory;
+// [병합 전] import android.graphics.drawable.BitmapDrawable;
+// [병합 전] import android.media.Image;
+// [병합 전] import android.net.Uri;
+// [병합 전] import android.util.Log;
+// [병합 전] import android.view.WindowManager;
+// [병합 전] import android.widget.ImageView;
+// [병합 전] import androidx.annotation.OptIn;
+// [병합 전] import androidx.appcompat.app.AppCompatActivity;
+// [병합 전] import androidx.camera.core.ExperimentalGetImage;
+// [병합 전] import androidx.camera.core.internal.utils.ImageUtil;
+// [병합 전] import androidx.room.Room;
+// [병합 전] import com.example.tteonam.ShareActivity;
+// [병합 전] import com.google.android.gms.tasks.OnFailureListener;
+// [병합 전] import com.google.android.gms.tasks.OnSuccessListener;
+// [병합 전] import com.google.firebase.storage.FirebaseStorage;
+// [병합 전] import com.google.firebase.storage.StorageReference;
+// [병합 전] import com.google.firebase.storage.UploadTask;
+// [병합 전] import com.google.mlkit.vision.common.InputImage;
+// [병합 전] import com.google.mlkit.vision.label.ImageLabel;
+// [병합 전] import com.google.mlkit.vision.label.ImageLabeler;
+// [병합 전] import com.google.mlkit.vision.label.ImageLabeling;
+// [병합 전] import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
+// [병합 전] import java.io.ByteArrayOutputStream;
+// [병합 전] import java.util.concurrent.atomic.AtomicReference;
 
 public class CameraActivity extends AuthenticatedActivity {
 
+    // [병합 전] private static final String TAG = "tn";
     // 앱 전용 폴더(filesDir) 안의 사진 폴더 이름(휴대폰 갤러리에는 안 보임)
     public static final String PHOTO_DIR = "photos";
 
@@ -84,6 +111,7 @@ public class CameraActivity extends AuthenticatedActivity {
     // 최근 위치 인정 시간
     private static final long LOCATION_FRESH_MS = 10_000;
 
+    // [병합 전] private ImageLabeler labeler;
     // 회전 감지(CameraActivity만 회전)
     private OrientationEventListener orientationListener;
 
@@ -100,6 +128,7 @@ public class CameraActivity extends AuthenticatedActivity {
 
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                // [병합 전] if (Boolean.TRUE.equals(result.get(Manifest.permission.CAMERA))) {
                 TnLog.i(TnLog.CAMERA, "권한 결과: camera=" + hasCameraPermission()
                         + ", location=" + hasLocationPermission());
                 if (hasCameraPermission()) {
@@ -123,6 +152,8 @@ public class CameraActivity extends AuthenticatedActivity {
         }
 
         WindowCompat.enableEdgeToEdge(getWindow());
+        // [병합 전] setContentView(R.layout.activity_main);
+        // [병합 전] ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
         binding = ActivityCameraBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (v, insets) -> {
@@ -130,6 +161,8 @@ public class CameraActivity extends AuthenticatedActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+        // [병합 전] binding = ActivityCameraBinding.inflate(getLayoutInflater());
+        // [병합 전] setContentView(binding.getRoot());
 
         fusedClient = LocationServices.getFusedLocationProviderClient(this);
         geocoder = new Geocoder(this);
@@ -140,7 +173,9 @@ public class CameraActivity extends AuthenticatedActivity {
 
         setListeners();
 
+        // [병합 전] checkAndRequestPermissions();
         photoDB = PhotoDB.get(this);
+        // [병합 전] //        initImageLabeler();
         cameraExecutor = Executors.newSingleThreadExecutor();
 
         // 권한이 이미 있으면 바로 시작하고, 없으면 권한 창 결과에서 시작한다.
@@ -237,6 +272,7 @@ public class CameraActivity extends AuthenticatedActivity {
         return ageMs <= LOCATION_FRESH_MS;
     }
 
+    // [병합 전] // 새 위치를 따로 요청
     // 사진 한 장의 위치. 촬영 직후에는 위치가 없을 수 있고, 저장(Room) 뒤에 도착할 수도 있다.
     private static final class PendingShot {
         private Location location;
@@ -249,6 +285,7 @@ public class CameraActivity extends AuthenticatedActivity {
 
     // 새 위치를 따로 요청. 사진이 이미 저장됐으면 Room 행에 위치를 채워 넣는다.
     @SuppressLint("MissingPermission")
+    // [병합 전] private void requestFreshLocation(AtomicReference<Location> target) {
     private void requestFreshLocation(PendingShot shot) {
         if (!hasLocationPermission()) return;
 
@@ -256,6 +293,8 @@ public class CameraActivity extends AuthenticatedActivity {
                 .addOnSuccessListener(location -> {
                     if (location == null) return;
                     latestLocation = location;
+                    // [병합 전] target.set(location);   // 이 사진의 위치를 새 값으로 교체
+                    // [병합 전] Log.d(TAG, "새 위치 도착");
                     long savedId;
                     synchronized (shot) {
                         shot.location = location;   // 이 사진의 위치를 새 값으로 교체
@@ -267,6 +306,7 @@ public class CameraActivity extends AuthenticatedActivity {
                     }
                     TnLog.d(TnLog.CAMERA, "새 위치 도착" + (savedId > 0 ? " (저장된 사진 " + savedId + "에 반영)" : ""));
                 })
+                // [병합 전] .addOnFailureListener(e -> Log.d(TAG, "새 위치 요청 실패", e));
                 .addOnFailureListener(e -> TnLog.w(TnLog.CAMERA, "새 위치 요청 실패", e));
     }
 
@@ -298,16 +338,20 @@ public class CameraActivity extends AuthenticatedActivity {
                         if(addresses != null && !addresses.isEmpty()){
                             int index = 0;
                             for(Address address : addresses){
+                                // [병합 전] Log.d(TAG,index + ": " + address.getAddressLine(0));
                                 TnLog.d(TnLog.CAMERA, index + ": " + address.getAddressLine(0));
                                 index++;
                             }
                         }
                     }
                     catch(IOException e){
+                        // [병합 전] e.printStackTrace();
+                        // [병합 전] Log.e(TAG,"geocoder 오류");
                         TnLog.w(TnLog.CAMERA, "geocoder 오류", e);
                     }
 
                 })
+                // [병합 전] .addOnFailureListener(e -> Log.d(TAG, "위치 요청 실패", e));
                 .addOnFailureListener(e -> TnLog.w(TnLog.CAMERA, "위치 요청 실패", e));
     }
 
@@ -346,6 +390,7 @@ public class CameraActivity extends AuthenticatedActivity {
                 cameraProvider = cameraProviderFuture.get();
                 bindCameraUseCases();
             } catch (Exception e) {
+                // [병합 전] Log.d(TAG, "카메라 시작 실패", e);
                 TnLog.e(TnLog.CAMERA, "카메라 시작 실패", e);
             }
         }, ContextCompat.getMainExecutor(this));
@@ -371,6 +416,7 @@ public class CameraActivity extends AuthenticatedActivity {
             cameraInfo = camera.getCameraInfo();
             isFlashOn = false;
         } catch (Exception e) {
+            // [병합 전] Log.d(TAG, "카메라 바인딩 실패", e);
             TnLog.e(TnLog.CAMERA, "카메라 바인딩 실패", e);
         }
     }
@@ -391,6 +437,7 @@ public class CameraActivity extends AuthenticatedActivity {
     }
 
     private void takeCapture() {
+        // [병합 전] if (imageCapture == null) return;
         if (imageCapture == null) {
             TnLog.w(TnLog.CAMERA, "촬영 무시: 카메라 준비 전");
             return;
@@ -399,6 +446,10 @@ public class CameraActivity extends AuthenticatedActivity {
 
         // getCurrentLocation().getResult()로 기다리지 않고, 미리 받아둔 위치를 바로 사용
         // 받아둔 위치가 오래돼면 위치 요청 저장이 끝날 때 도착해 있으면 그걸 사용
+        // [병합 전] AtomicReference<Location> shotLocation = new AtomicReference<>(latestLocation);
+        // [병합 전] if (!isFresh(shotLocation.get())) {
+        // [병합 전]     Log.d(TAG, "받아둔 위치가 없거나 오래됨 -> 새 위치 요청");
+        // [병합 전]     requestFreshLocation(shotLocation);
         PendingShot shot = new PendingShot(latestLocation);
         if (!isFresh(latestLocation)) {
             TnLog.d(TnLog.CAMERA, "받아둔 위치가 없거나 오래됨 -> 새 위치 요청");
@@ -406,6 +457,7 @@ public class CameraActivity extends AuthenticatedActivity {
         }
 
         // 휴대폰 갤러리에 넣지 않고 앱 전용 폴더에만 저장
+        // [병합 전] Long capturedAt = System.currentTimeMillis();
         long capturedAt = ServerClock.now();   // 기기 시계가 틀려도 서버 시각 기준으로 기록
         String name = "IMG_" + capturedAt + ".jpeg";
         File photoFile = new File(new File(getFilesDir(), PHOTO_DIR), name);
@@ -415,6 +467,7 @@ public class CameraActivity extends AuthenticatedActivity {
                 new ImageCapture.OnImageCapturedCallback() {
                     @Override
                     public void onError(@NonNull ImageCaptureException exc) {
+                        // [병합 전] Log.d(TAG, "사진 촬영 실패: " + exc.getMessage(), exc);
                         TnLog.e(TnLog.CAMERA, "사진 촬영 실패", exc);
                         runOnUiThread(() -> Toast.makeText(CameraActivity.this,
                                 "사진을 찍지 못했어요", Toast.LENGTH_SHORT).show());
@@ -427,6 +480,7 @@ public class CameraActivity extends AuthenticatedActivity {
                         try {
                             saveJpeg(image, photoFile);
                         } catch (IOException e) {
+                            // [병합 전] Log.e(TAG, "사진 저장 실패", e);
                             TnLog.e(TnLog.CAMERA, "사진 저장 실패", e);
                             runOnUiThread(() -> Toast.makeText(CameraActivity.this,
                                     "사진을 저장하지 못했어요", Toast.LENGTH_SHORT).show());
@@ -436,6 +490,7 @@ public class CameraActivity extends AuthenticatedActivity {
                         }
 
                         // cameraExecutor 스레드 -> 화면 관련 작업은 메인 스레드로
+                        // [병합 전] runOnUiThread(() -> onPhotoSaved(photoFile, capturedAt, rotation , shotLocation.get()));
                         runOnUiThread(() -> onPhotoSaved(photoFile, capturedAt, rotation, shot));
                     }
                 });
@@ -458,13 +513,19 @@ public class CameraActivity extends AuthenticatedActivity {
         }
     }
 
+    // [병합 전]     private void onPhotoSaved(File photoFile, long capturedAt, int rotation, Location location) {
+    // [병합 전] //        Uri savedUri = Uri.fromFile(photoFile);
     private void onPhotoSaved(File photoFile, long capturedAt, int rotation, PendingShot shot) {
         Photo photo = new Photo();
         photo.path = photoFile.getPath();
         photo.capturedAt = capturedAt;
         photo.rotation = rotation;
+        // [병합 전] photo.lat = (location != null) ? location.getLatitude() : null;
+        // [병합 전] photo.lng = (location != null) ? location.getLongitude() : null;
+        // [병합 전] photo.uploaded = false;
 
         PhotoDB.dbExecutor.execute(() -> {
+            // [병합 전] long id = photoDB.photoDao().insert(photo);
             long id;
             // 위치 도착과 저장이 겹쳐도 위치를 잃지 않도록 같은 잠금 안에서 처리
             synchronized (shot) {
@@ -483,6 +544,7 @@ public class CameraActivity extends AuthenticatedActivity {
 
     // 사진 아이디를 ShareActivity로
     private void openShare(long photoId) {
+        // [병합 전] Log.d(TAG, "share act 실행");
         TnLog.i(TnLog.SCREEN, "CameraActivity → ShareActivity (local=" + photoId + ")");
 
         Intent intent = new Intent(CameraActivity.this, ShareActivity.class);
@@ -509,4 +571,14 @@ public class CameraActivity extends AuthenticatedActivity {
         TnLog.d(TnLog.CAMERA, "카메라 전환: " + (isFrontCamera ? "전면" : "후면"));
         bindCameraUseCases();
     }
+// [병합 전] //    // ───────────────────────── ML kit ─────────────────────────
+// [병합 전] //    private void initImageLabeler(){
+// [병합 전] //        // 신뢰도 0.7 이상인 경우만
+// [병합 전] //        ImageLabelerOptions options = new ImageLabelerOptions.Builder()
+// [병합 전] //                .setConfidenceThreshold(0.7f)
+// [병합 전] //                .build();
+// [병합 전] //
+// [병합 전] //        labeler = ImageLabeling.getClient(options);
+// [병합 전] ////        labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS);
+// [병합 전] //    }
 }

@@ -8,6 +8,18 @@
     android:layout_height="match_parent"
     tools:context=".ShareActivity">
 
+    <!-- [병합 전] android:orientation="vertical" -->
+    <!-- [병합 전] android:gravity="center_horizontal" -->
+    <!-- [병합 전] <ProgressBar -->
+    <!-- [병합 전]     android:id="@+id/loading" -->
+    <!-- [병합 전]     android:layout_width="wrap_content" -->
+    <!-- [병합 전]     android:layout_height="wrap_content" -->
+    <!-- [병합 전]     android:visibility="visible" -->
+    <!-- [병합 전]     app:layout_constraintTop_toTopOf="parent" -->
+    <!-- [병합 전]     app:layout_constraintBottom_toBottomOf="parent" -->
+    <!-- [병합 전]     app:layout_constraintStart_toStartOf="parent" -->
+    <!-- [병합 전]     app:layout_constraintEnd_toEndOf="parent" /> -->
+    <!-- [병합 전] <LinearLayout -->
     <ScrollView
         android:id="@+id/content"
         android:layout_width="match_parent"
@@ -24,6 +36,8 @@
             android:paddingEnd="16dp"
             android:paddingBottom="16dp">
 
+            <!-- [병합 전] android:scaleType="fitCenter" -->
+            <!-- [병합 전] android:contentDescription="photo" /> -->
             <ImageView
                 android:id="@+id/photoImage"
                 android:layout_width="300dp"
@@ -33,6 +47,8 @@
                 android:scaleType="fitCenter" />
 
             <!-- 사진을 올릴 여행 -->
+            <!-- [병합 전] android:text="analysis" /> -->
+            <!-- [병합 전] android:id="@+id/analysisText" -->
             <TextView
                 android:id="@+id/tripText"
                 android:layout_width="wrap_content"
@@ -43,6 +59,12 @@
                 tools:text="제주도 여행에 올려요" />
 
             <!-- AI 태그는 업로드 후 서버가 분석한다(사진 분석 API). 태그 편집 화면 연결 전까지 숨김 -->
+            <!-- [병합 전]     android:layout_marginTop="10dp" /> -->
+            <!-- [병합 전] <TextView -->
+            <!-- [병합 전]     android:id="@+id/commentInput" -->
+            <!-- [병합 전]     android:layout_width="match_parent" -->
+            <!-- [병합 전]     android:layout_height="wrap_content" -->
+            <!-- [병합 전]     android:text="Input Comment"/> -->
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/tagChips"
                 android:layout_width="300dp"
@@ -50,6 +72,7 @@
                 android:layout_marginTop="10dp"
                 android:visibility="gone" />
 
+            <!-- [병합 전] android:text="+ Tag" /> -->
             <Button
                 android:id="@+id/addTagButton"
                 android:layout_width="wrap_content"
@@ -84,6 +107,9 @@
                 android:checked="true"
                 android:text="촬영 위치 함께 올리기" />
 
+            <!-- [병합 전] android:layout_marginTop="10dp"> -->
+            <!-- [병합 전] android:layout_height="80dp" -->
+            <!-- [병합 전] android:orientation="horizontal" -->
             <LinearLayout
                 android:id="@+id/fnButtons"
                 android:layout_width="match_parent"
@@ -92,6 +118,7 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
+                <!-- [병합 전] android:text="Back" /> -->
                 <Button
                     android:id="@+id/backButton"
                     android:layout_width="0dp"
@@ -100,6 +127,7 @@
                     android:layout_weight="1"
                     android:text="나중에" />
 
+                <!-- [병합 전] android:text="Delete"/> -->
                 <Button
                     android:id="@+id/deletePhoto"
                     android:layout_width="0dp"
@@ -109,6 +137,9 @@
                     android:text="삭제" />
             </LinearLayout>
 
+            <!-- [병합 전] android:layout_marginTop="10dp"> -->
+            <!-- [병합 전] android:layout_height="80dp" -->
+            <!-- [병합 전] android:orientation="horizontal" -->
             <LinearLayout
                 android:id="@+id/shareButtons"
                 android:layout_width="match_parent"
@@ -117,6 +148,7 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
+                <!-- [병합 전] android:text="No Share" /> -->
                 <Button
                     android:id="@+id/noShareButton"
                     android:layout_width="0dp"
@@ -125,6 +157,7 @@
                     android:layout_weight="1"
                     android:text="나만 보기" />
 
+                <!-- [병합 전] android:text="Group Share"/> -->
                 <Button
                     android:id="@+id/groupShareButton"
                     android:layout_width="0dp"

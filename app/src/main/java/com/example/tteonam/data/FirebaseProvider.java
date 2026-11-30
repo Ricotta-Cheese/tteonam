@@ -20,6 +20,7 @@ public final class FirebaseProvider {
 
     private static final int AUTH_EMULATOR_PORT = 9099;
     private static final int FIRESTORE_EMULATOR_PORT = 8080;
+    // [병합 전] // merge-test(박이든): 사진 업로드용 Storage 추가. 로컬 버킷·포트는 Firebase API 문서 기준
     private static final int FUNCTIONS_EMULATOR_PORT = 5001;
     private static final int STORAGE_EMULATOR_PORT = 9199;
 
@@ -44,6 +45,7 @@ public final class FirebaseProvider {
 
     private FirebaseProvider(@NonNull Context appContext) {
         FirebaseApp app;
+        // [병합 전] // debug는 demo-tteonam, release는 실제 프로젝트 설정을 사용한다.
         // 기본은 실제 클라우드(tteonam). local.properties에 tteonam.firebase=emulator를 넣은
         // 디버그 빌드만 로컬 에뮬레이터(demo-tteonam)를 쓴다. (app/build.gradle.kts 참고)
         if (BuildConfig.USE_FIREBASE_EMULATOR) {
@@ -90,10 +92,16 @@ public final class FirebaseProvider {
     // app/google-services.json의 값을 빌드 시점에 BuildConfig로 받아 기본 FirebaseApp을 만든다.
     @NonNull
     private static FirebaseApp getCloudApp(@NonNull Context appContext) {
+        // [병합 전] FirebaseApp app = FirebaseApp.initializeApp(appContext);
+        // [병합 전] if (app == null) {
+        // [병합 전]     throw new IllegalStateException(
+        // [병합 전]             "실제 Firebase 설정이 없습니다. Firebase에 Android 앱을 등록하고 "
+        // [병합 전]                     + "app/google-services.json 과 Google Services 플러그인을 연결하세요.");
         for (FirebaseApp existing : FirebaseApp.getApps(appContext)) {
             if (FirebaseApp.DEFAULT_APP_NAME.equals(existing.getName())) {
                 return existing;
             }
+        // [병합 전] return app;
         }
         if (BuildConfig.FIREBASE_PROJECT_ID.isEmpty() || BuildConfig.FIREBASE_APP_ID.isEmpty()
                 || BuildConfig.FIREBASE_API_KEY.isEmpty()) {

@@ -10,8 +10,11 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.example.tteonam.data.AuthRepository;
 import com.example.tteonam.util.TnLog;
+// [병합 전] import android.util.Log;
+// [병합 전] import com.example.tteonam.BuildConfig;
 
 public class LoginViewModel extends AndroidViewModel {
+    // [병합 전] private static final String TAG = "LoginViewModel";
     public enum Status {
         IDLE,
 
@@ -80,6 +83,9 @@ public class LoginViewModel extends AndroidViewModel {
                         repository.getCurrentUser() == null ? null : repository.getCurrentUser().getUid()));
                 state.setValue(new UiState(Status.SUCCESS, null, null, null));
             } else {
+                // [병합 전] if (BuildConfig.DEBUG) {
+                // [병합 전]     Log.w(TAG, "로그인 실패", task.getException());
+                // [병합 전] }
                 // 인증 오류 상세는 개발 빌드에서만 남긴다(기존 방침 유지).
                 TnLog.d(TnLog.AUTH, "로그인 실패", task.getException());
                 String message = AuthErrorMessages.forSignIn(task.getException());

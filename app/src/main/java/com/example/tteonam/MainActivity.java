@@ -105,6 +105,7 @@ public class MainActivity extends AuthenticatedActivity {
     }
 
     private void openOnClick(int viewId, Class<?> screen) {
+        // [병합 전] findViewById(viewId).setOnClickListener(v -> startActivity(new Intent(this, screen)));
         findViewById(viewId).setOnClickListener(v -> {
             TnLog.i(TnLog.SCREEN, "MainActivity → " + screen.getSimpleName());
             startActivity(new Intent(this, screen));

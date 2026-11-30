@@ -28,18 +28,38 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+// [병합 전] import android.graphics.drawable.BitmapDrawable;
+// [병합 전] import android.net.Uri;
+// [병합 전] import android.util.Log;
+// [병합 전] import android.widget.ImageView;
+// [병합 전] import com.example.tteonam.data.FirebaseProvider;
+// [병합 전] import androidx.annotation.NonNull;
+// [병합 전] import androidx.appcompat.app.AppCompatActivity;
+// [병합 전] import com.google.android.gms.tasks.Task;
+// [병합 전] import com.google.firebase.firestore.CollectionReference;
+// [병합 전] import com.google.firebase.firestore.DocumentReference;
+// [병합 전] import com.google.firebase.firestore.FirebaseFirestore;
+// [병합 전] import com.google.firebase.storage.FirebaseStorage;
+// [병합 전] import com.google.firebase.storage.StorageReference;
+// [병합 전] import java.io.ByteArrayOutputStream;
+// [병합 전] import java.text.SimpleDateFormat;
+// [병합 전] import java.util.Date;
 
 public class ShareActivity extends AuthenticatedActivity {
 
+    // [병합 전] private static final String TAG = "tn";
     // Intent 키
     public static final String EXTRA_PHOTO_ID = "photo_id";
 
     private ActivityShareBinding binding;
 
+    // [병합 전] private long photoId;
     // room
     private PhotoDB photoRoomDB;
     private Photo photo;
 
+    // [병합 전] // firestore
+    // [병합 전] private FirebaseFirestore photoInfoDB;
     // 사진을 올릴 여행 (서버의 내 여행 중 현재 여행)
     private TripRepository.TripInfo trip;
     private boolean tripLoaded = false;
@@ -47,11 +67,17 @@ public class ShareActivity extends AuthenticatedActivity {
 
     private PhotoUploader uploader;
 
+    // [병합 전] // 태그 수정
     // 태그 수정 (서버 AI 분석 결과와 연결 예정, 지금은 화면에서 숨김)
     private final LinkedHashSet<String> currentTagIds = new LinkedHashSet<>();
     private final Set<String> aiTagIds = new HashSet<>();
     private final LinkedHashMap<String, String> tagLabels = new LinkedHashMap<>();
 
+    // [병합 전] // trip 별로 사진 저장
+    // [병합 전] private String tripId;
+    // [병합 전] private String uid;
+    // [병합 전] // 디버깅용
+    // [병합 전] private int checker = 0;
     // ───────────────────────── Lifecycle ─────────────────────────
 
     @Override
@@ -65,29 +91,43 @@ public class ShareActivity extends AuthenticatedActivity {
         binding = ActivityShareBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         ViewCompat.setOnApplyWindowInsetsListener(binding.main, (v, insets) -> {
+            // [병합 전] Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            // [병합 전] v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
 
+        // [병합 전] Log.d(TAG, "share act " + checker++);
+        // [병합 전] setIds();
+        // [병합 전] Log.d(TAG, "share act " + checker++);
+        // [병합 전] setListeners();
+        // [병합 전] Log.d(TAG, "share act " + checker++);
         photoRoomDB = PhotoDB.get(this);
         uploader = new PhotoUploader(this);
         setListeners();
         updateButtons();
 
+        // [병합 전] Log.d(TAG, "share act " + checker++);
+        // [병합 전] initializeCloudFirestore();
+        // [병합 전] Log.d(TAG, "share act " + checker++);
+        // [병합 전] photoId = getIntent().getLongExtra(EXTRA_PHOTO_ID, -1);
+        // [병합 전] Log.d(TAG, "share act " + checker++);
         long photoId = getIntent().getLongExtra(EXTRA_PHOTO_ID, -1);
         PhotoDB.dbExecutor.execute(() -> {
             Photo loaded = photoRoomDB.photoDao().findById(photoId);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (loaded == null) {
+                    // [병합 전] Toast.makeText(this, "share act 사진 찾지 못함", Toast.LENGTH_SHORT).show();
                     TnLog.w(TnLog.SHARE, "Room에 사진 없음: local=" + photoId);
                     Toast.makeText(this, "사진을 찾지 못했어요", Toast.LENGTH_SHORT).show();
                     finish();
                     return;
                 }
                 photo = loaded;
+                // [병합 전] showPhoto();
                 TnLog.d(TnLog.SHARE, "사진 불러옴: local=" + photo.id + ", 위치 "
                         + (photo.lat != null ? "있음" : "없음") + ", docCreated=" + photo.docCreated);
                 if (!showPhoto()) return;
@@ -103,6 +143,10 @@ public class ShareActivity extends AuthenticatedActivity {
 
     // ───────────────────────── init ─────────────────────────
 
+    // [병합 전] // 임시
+    // [병합 전] private void setIds(){
+    // [병합 전]     tripId = "12341234";
+    // [병합 전]     uid = "01234567";
     private void loadTrip() {
         binding.tripText.setText("여행 정보를 불러오는 중…");
         new TripRepository(this).loadCurrentTrip().addOnCompleteListener(this, task -> {
@@ -122,7 +166,15 @@ public class ShareActivity extends AuthenticatedActivity {
         });
     }
 
+    // [병합 전] private void initializeCloudFirestore() {
+    // [병합 전]     photoInfoDB = FirebaseProvider.get(this).getFirestore();   // merge-test: 팀 공통 FirebaseProvider 사용 (debug=에뮬레이터)
     private void setListeners() {
+        // [병합 전] binding.backButton.setOnClickListener(v -> finish());
+        // [병합 전] binding.deletePhoto.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View v) {
+        // [병합 전]         deletePhoto(photo);
+        // [병합 전]     }
         binding.backButton.setOnClickListener(v -> {
             TnLog.i(TnLog.SHARE, "나중에: 사진을 기기에 남김 (local=" + (photo == null ? -1 : photo.id) + ")");
             finish();   // 사진은 기기에 남겨 둔다
@@ -150,28 +202,38 @@ public class ShareActivity extends AuthenticatedActivity {
 
     // ───────────────────────── Photo ─────────────────────────
 
+    // [병합 전] private void showPhoto() {
+    // [병합 전]     int rotation = photo.rotation;
     private boolean showPhoto() {
         String photoPath = photo.path;
+        // [병합 전] if (photoPath == null || !new File(photoPath).exists()) {
         if (!new File(photoPath).exists()) {
             Toast.makeText(this, "사진을 찾을 수 없어요", Toast.LENGTH_SHORT).show();
+            // [병합 전] Log.d(TAG, "사진 없음: " + photoPath);
             TnLog.w(TnLog.SHARE, "사진 파일 없음: " + photoPath);
             finish();
+            // [병합 전] return;
             return false;
         }
 
+        // [병합 전] // 가로 세로 1/4 압축
         // 화면 표시용으로 가로 세로 1/4 압축 (업로드용 인코딩은 PhotoUploader가 따로 한다)
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 4;
         Bitmap bitmap = BitmapFactory.decodeFile(photoPath, options);
         if (bitmap == null) {
             Toast.makeText(this, "사진을 열 수 없어요", Toast.LENGTH_SHORT).show();
+            // [병합 전] Log.d(TAG, "사진 디코딩 실패: " + photoPath);
             TnLog.w(TnLog.SHARE, "사진 디코딩 실패: " + photoPath);
             finish();
+            // [병합 전] return;
             return false;
         }
 
+        // [병합 전] if (rotation != 0) {
         if (photo.rotation != 0) {
             Matrix matrix = new Matrix();
+            // [병합 전] matrix.postRotate(rotation);
             matrix.postRotate(photo.rotation);
             bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
         }
@@ -180,10 +242,17 @@ public class ShareActivity extends AuthenticatedActivity {
     }
 
     // ───────────────────────── Upload ─────────────────────────
+    // [병합 전] private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;   // 원본 10MiB
+    // [병합 전] private static final int MAX_THUMB_BYTES = 512 * 1024;            // 썸네일 512KiB
+    // [병합 전] private static final int THUMB_LONG_SIDE = 640;                   // 썸네일 긴 변(px)
 
     private void uploadPhoto(String visibility) {
+        // [병합 전] if (photo == null) return;
         if (photo == null || trip == null || uploading) return;
 
+        // [병합 전] File original = new File(photo.path);
+        // [병합 전] if (original.length() > MAX_IMAGE_BYTES) {
+        // [병합 전]     Toast.makeText(this, "사진 10MB 초과", Toast.LENGTH_SHORT).show();
         CharSequence comment = binding.commentInput.getText();
         boolean shareLocation = binding.shareLocationSwitch.isEnabled()
                 && binding.shareLocationSwitch.isChecked();
@@ -201,6 +270,11 @@ public class ShareActivity extends AuthenticatedActivity {
                         finish();
                         return;
                     }
+                    // [병합 전] byte[] thumbBytes = makeThumbnail();
+                    // [병합 전] if (thumbBytes.length > MAX_THUMB_BYTES) {
+                    // [병합 전]     Toast.makeText(this, "썸네일 크기 초과", Toast.LENGTH_SHORT).show();
+                    // [병합 전]     Log.d(TAG, "썸네일 크기 초과: " + thumbBytes.length);
+                    // [병합 전]     return;
                     TnLog.e(TnLog.SHARE, "업로드 실패", task.getException());
                     Toast.makeText(this, BackendErrors.message(task.getException()),
                             Toast.LENGTH_LONG).show();
@@ -210,9 +284,47 @@ public class ShareActivity extends AuthenticatedActivity {
                 });
     }
 
+    // [병합 전] setUploading(true); // 버튼 끄고 로딩
+    // [병합 전] CollectionReference photosRef = photoInfoDB
+    // [병합 전]         .collection("trips")
+    // [병합 전]         .document(tripId)
+    // [병합 전]         .collection("photos");
+    // [병합 전] // 재시도 -> id 재사용
+    // [병합 전] DocumentReference docRef = (photo.serverPhotoId != null)
+    // [병합 전]         ? photosRef.document(photo.serverPhotoId)
+    // [병합 전]         : photosRef.document();
+    // [병합 전] String serverPhotoId = docRef.getId();
+    // [병합 전] long localId = photo.id;
+    // [병합 전] if (photo.serverPhotoId == null) {
+    // [병합 전]     photo.serverPhotoId = serverPhotoId;
+    // [병합 전]     PhotoDB.dbExecutor.execute(() -> photoRoomDB.photoDao().updateServerPhotoId(localId, serverPhotoId));
+    // [병합 전] }
+    // [병합 전] PhotoDocument doc = PhotoDocument.builder(tripId, uid, serverPhotoId)
+    // [병합 전]         .visibility(visibility)
+    // [병합 전]         .capturedAt(photo.capturedAt)
+    // [병합 전]         .comment(binding.commentInput.getText().toString())
+    // [병합 전]         .location(photo.lat, photo.lng, getShareLocationChecked())
+    // [병합 전]         .build();
+    // [병합 전] StorageReference root = FirebaseProvider.get(this).getStorage().getReference();
+    // [병합 전] docRef.set(doc.toMap())
+    // [병합 전]         .continueWithTask(t -> { //  문서가 생긴 뒤에 원본 업로드
+    // [병합 전]             if (!t.isSuccessful()) throw failure(t);
+    // [병합 전]             Log.d(TAG, "share act 문서 생성 완료: " + serverPhotoId);
+    // [병합 전]             return root.child(doc.getImagePath()).putFile(Uri.fromFile(original));
+    // [병합 전]         })
+    // [병합 전]         .continueWithTask(t -> { // 원본이 올라간 뒤에 썸네일 업로드
+    // [병합 전]             if (!t.isSuccessful()) throw failure(t);
+    // [병합 전]             Log.d(TAG, "share act 원본 업로드 완료");
+    // [병합 전]             return root.child(doc.getThumbnailPath()).putBytes(thumbBytes);
+    // [병합 전]         })
+    // [병합 전]         .addOnSuccessListener(r -> {
+    // [병합 전]             Log.d(TAG, "share act 업로드 완료: " + serverPhotoId);
     private void reloadPhotoState() {
         long id = photo.id;
         PhotoDB.dbExecutor.execute(() -> {
+            // [병합 전] //                        photoRoomDB.photoDao().markUploaded(localId);
+            // [병합 전]                         deletePhoto(photo);
+            // [병합 전]                         runOnUiThread(this::finish);
             Photo latest = photoRoomDB.photoDao().findById(id);
             runOnUiThread(() -> {
                 if (latest == null || isFinishing()) return;
@@ -223,15 +335,40 @@ public class ShareActivity extends AuthenticatedActivity {
                     binding.shareLocationSwitch.setEnabled(false);
                 }
             });
+        // [병합 전] })
+        // [병합 전] .addOnFailureListener(e -> {
+        // [병합 전]     Log.e(TAG, "share act 업로드 실패", e);
+        // [병합 전]     Toast.makeText(this, "업로드에 실패했어요. 다시 시도해 주세요", Toast.LENGTH_SHORT).show();
+        // [병합 전]     setUploading(false); // 다시 누르기
         });
     }
 
+    // [병합 전] // 실패한 Task의 예외
+    // [병합 전] private static Exception failure(Task<?> t) {
+    // [병합 전]     Exception e = t.getException();
+    // [병합 전]     return (e != null) ? e : new Exception("작업 취소");
     private void setUploading(boolean value) {
         uploading = value;
         binding.loading.setVisibility(value ? View.VISIBLE : View.GONE);
         updateButtons();
     }
 
+    // [병합 전] private void setUploading(boolean uploading) {
+    // [병합 전]     binding.noShareButton.setEnabled(!uploading);
+    // [병합 전]     binding.groupShareButton.setEnabled(!uploading);
+    // [병합 전]     binding.deletePhoto.setEnabled(!uploading);
+    // [병합 전]     binding.loading.setVisibility(uploading ? View.VISIBLE : View.GONE);
+    // [병합 전] }
+    // [병합 전] // 화면에 띄운 비트맵으로 썸네일
+    // [병합 전] private byte[] makeThumbnail() {
+    // [병합 전]     Bitmap src = ((BitmapDrawable) binding.photoImage.getDrawable()).getBitmap();
+    // [병합 전]     float scale = (float) THUMB_LONG_SIDE / Math.max(src.getWidth(), src.getHeight());
+    // [병합 전]     Bitmap small = (scale < 1f)
+    // [병합 전]             ? Bitmap.createScaledBitmap(src, Math.round(src.getWidth() * scale), Math.round(src.getHeight() * scale), true)
+    // [병합 전]             : src;
+    // [병합 전]     ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    // [병합 전]     small.compress(Bitmap.CompressFormat.JPEG, 50, baos);
+    // [병합 전]     return baos.toByteArray();
     private void updateButtons() {
         boolean canUpload = photo != null && trip != null && tripLoaded && !uploading;
         binding.noShareButton.setEnabled(canUpload);
@@ -241,6 +378,8 @@ public class ShareActivity extends AuthenticatedActivity {
     }
 
     // ───────────────────────── delete photo ─────────────────────────
+    // [병합 전] private void deletePhoto(Photo photo) {
+    // [병합 전]     if (photo == null || !deleteCheckAndReturnYes()) return;
 
     private void confirmDelete() {
         if (photo == null || uploading) return;
@@ -257,6 +396,8 @@ public class ShareActivity extends AuthenticatedActivity {
 
     private void deletePhoto(Photo target) {
         PhotoDB.dbExecutor.execute(() -> {
+            // [병합 전] photoRoomDB.photoDao().delete(photo);
+            // [병합 전] new File(photo.path).delete();      // 사진 파일도 같이 삭제
             photoRoomDB.photoDao().delete(target);
             if (!new File(target.path).delete()) {
                 TnLog.w(TnLog.SHARE, "사진 파일 삭제 실패: " + target.path);
@@ -265,6 +406,10 @@ public class ShareActivity extends AuthenticatedActivity {
         });
     }
 
+    // [병합 전] private boolean deleteCheckAndReturnYes(){
+    // [병합 전]     //
+    // [병합 전]     return true;
+    // [병합 전] }
     // ───────────────────────── image self labeling ─────────────────────────
     // TODO(박이든): 업로드 후 getPhotoAnalysis/updatePhotoTags와 연결하면 태그 UI를 다시 보이게 한다.
     private void showTags() {
@@ -305,15 +450,23 @@ public class ShareActivity extends AuthenticatedActivity {
 
     // 서버로 보낼 값: "원하는 최종 태그"와 "AI 추천"의 차이
     // added = 최종 - AI, removed = AI - 최종   (최종 = (AI - removed) ∪ added 를 거꾸로 계산)
+    // [병합 전] private List<String> addedTagIds() {
     List<String> addedTagIds() {
         List<String> added = new ArrayList<>(currentTagIds);
         added.removeAll(aiTagIds);
         return added;
     }
 
+    // [병합 전] private List<String> removedTagIds() {
     List<String> removedTagIds() {
         List<String> removed = new ArrayList<>(aiTagIds);
         removed.removeAll(currentTagIds);
         return removed;
     }
+    // [병합 전] private boolean isNetworkConnected(){
+    // [병합 전]     return true;
+    // [병합 전]     private boolean getShareLocationChecked(){
+    // [병합 전]         return true;
+    // [병합 전]     }
+    // [병합 전] }
 }

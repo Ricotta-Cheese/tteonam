@@ -50,4 +50,8 @@ public interface PhotoDao {
 
     @Query("DELETE FROM photos WHERE id = :id")
     void deleteById(long id);
+
+    // 앨범 "미업로드": 이 여행으로 공유하다 만 사진 + 여행 기간에 찍었는데 아직 여행이 안 정해진 사진
+    @Query("SELECT * FROM photos WHERE tripId = :tripId OR (tripId IS NULL AND capturedAt BETWEEN :startAt AND :endAt) ORDER BY capturedAt DESC")
+    List<Photo> findUnuploadedForTrip(String tripId, long startAt, long endAt);
 }

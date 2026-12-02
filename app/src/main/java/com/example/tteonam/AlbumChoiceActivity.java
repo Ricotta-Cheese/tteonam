@@ -1,6 +1,7 @@
 package com.example.tteonam;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -10,6 +11,7 @@ import android.widget.Toast;
 import com.example.tteonam.auth.AuthenticatedActivity;
 import com.example.tteonam.data.AlbumRepository;
 import com.example.tteonam.data.BackendErrors;
+import com.example.tteonam.data.JpegEncoder;
 import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.databinding.ActivityAlbumChoiceBinding;
 import com.example.tteonam.databinding.ItemTripBinding;
@@ -25,7 +27,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 
 // 앨범을 볼 여행 고르기 -> 고른 여행으로 AlbumActivity 열기
@@ -35,6 +39,9 @@ public class AlbumChoiceActivity extends AuthenticatedActivity {
     private final List<TripRepository.TripInfo> tripItemList = new ArrayList<>();
 
     private TripAdapter tripAdapter;
+
+    private TripRepository tripRepository;   // 여행 대표 사진 받기 (loadCover)
+    private final Map<String, Bitmap> coverCache = new HashMap<>();   // 받은 대표 사진 (스크롤할 때 다시 안 받게)
 
     private ActivityAlbumChoiceBinding binding;
 
@@ -53,6 +60,8 @@ public class AlbumChoiceActivity extends AuthenticatedActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+
+        tripRepository = new TripRepository(this);
 
         binding.tripRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         tripAdapter = new TripAdapter(tripItemList, tripInfo -> openAlbum(tripInfo));
@@ -110,10 +119,39 @@ public class AlbumChoiceActivity extends AuthenticatedActivity {
             itemTripBinding.tripMember.setText(memberCnt + "명");
         }
 
+        // 대표 사진: 없으면 기본 그림, 있으면 서버에서 받아서 넣기 (한 번 받은 건 coverCache에서)
+        private void setTripCover(String coverImagePath){
+            itemTripBinding.tripCover.setTag(coverImagePath);   // 칸이 재사용되므로 늦게 도착한 사진이 다른 칸에 안 들어가게
+            if (coverImagePath == null) {
+                itemTripBinding.tripCover.setImageResource(R.drawable.bg_basic_group_image);
+                return;
+            }
+            Bitmap cached = coverCache.get(coverImagePath);
+            if (cached != null) {
+                itemTripBinding.tripCover.setImageBitmap(cached);
+                return;
+            }
+            itemTripBinding.tripCover.setImageResource(R.drawable.bg_basic_group_image);
+            tripRepository.loadCover(coverImagePath)
+                    .addOnSuccessListener(AlbumChoiceActivity.this, bytes -> {
+                        Bitmap bitmap = JpegEncoder.decode(bytes);
+                        if (bitmap == null) {
+                            Log.d(TAG, "대표 사진 디코딩 실패: " + coverImagePath);
+                            return;
+                        }
+                        coverCache.put(coverImagePath, bitmap);
+                        if (coverImagePath.equals(itemTripBinding.tripCover.getTag())) {
+                            itemTripBinding.tripCover.setImageBitmap(bitmap);
+                        }
+                    })
+                    .addOnFailureListener(AlbumChoiceActivity.this, e -> Log.d(TAG, "대표 사진 받기 실패: " + coverImagePath, e));
+        }
+
         private void bind(TripRepository.TripInfo tripInfo){
             setTripName(tripInfo.name);
             setTripPeriod(tripInfo.startAt, tripInfo.endAt, tripInfo.timeZone);
             setTripMember(tripInfo.memberCount);
+            setTripCover(tripInfo.coverImagePath);
         }
     }
 

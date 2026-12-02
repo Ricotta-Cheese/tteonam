@@ -5,13 +5,15 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import com.example.tteonam.auth.AuthenticatedActivity;
+import com.example.tteonam.data.AlbumRepository;
+import com.example.tteonam.data.BackendErrors;
 import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.databinding.ActivityAlbumChoiceBinding;
 import com.example.tteonam.databinding.ItemTripBinding;
 import com.google.android.gms.tasks.Task;
-import com.google.android.gms.tasks.Tasks;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
@@ -67,12 +69,19 @@ public class AlbumChoiceActivity extends AuthenticatedActivity {
                     tripItemList.addAll(trips);
                     tripAdapter.notifyDataSetChanged();
                     Log.d(TAG,tripItemList.size()+"개");
+                    if (trips.isEmpty()) {
+                        Toast.makeText(this, "참여한 여행이 없어요", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .addOnFailureListener(this, e -> {
+                    Log.d(TAG, "여행 목록 불러오기 실패", e);
+                    Toast.makeText(this, BackendErrors.message(e), Toast.LENGTH_SHORT).show();
                 });
     }
 
-    // 구현해야 함
+    // 내 여행 목록 (users/{uid}/tripRefs -> trips/{tripId}, 최근 참여 순)
     private Task<List<TripRepository.TripInfo>> loadMyTrips() {
-        return Tasks.forResult(new ArrayList<>());
+        return new AlbumRepository(this).loadMyTrips();
     }
 
     // ───────────────────────── item_trip recyclerView ─────────────────────────

@@ -8,16 +8,17 @@ import androidx.annotation.Nullable;
 import com.example.tteonam.util.TnLog;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
-import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.functions.FirebaseFunctions;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -31,11 +32,13 @@ public final class AlbumRepository {
 
     private static final ExecutorService IO = Executors.newCachedThreadPool();
 
+    private final Context appContext;
     private final FirebaseProvider provider;
     private final FirebaseFirestore db;
     private final FirebaseFunctions functions;
 
     public AlbumRepository(@NonNull Context context) {
+        appContext = context.getApplicationContext();
         provider = FirebaseProvider.get(context);
         db = provider.getFirestore();
         functions = provider.getFunctions();
@@ -59,19 +62,37 @@ public final class AlbumRepository {
     public Task<List<TripRepository.TripInfo>> loadMyTrips() {
         return Tasks.call(IO, () -> {
             String uid = requireUid();
+
+            // orderBy("joinedAt")를 쓰면 그 필드가 없는 문서는 결과에서 빠진다 -> 전부 받고 앱에서 정렬
             QuerySnapshot refs = Tasks.await(db.collection("users").document(uid)
                     .collection("tripRefs")
-                    .orderBy("joinedAt", Query.Direction.DESCENDING)
                     .get());
+            List<DocumentSnapshot> refDocs = new ArrayList<>(refs.getDocuments());
+            refDocs.sort((a, b) -> Long.compare(joinedAt(b), joinedAt(a)));   // 최근 참여가 앞
+
+            LinkedHashSet<String> tripIds = new LinkedHashSet<>();
+            // 기기에 저장된 "진행 중인 여행"(여행 만들기·참여 때 저장됨)이 tripRefs에 없어도 보이게 맨 앞에
+            String current = new CurrentTripStore(appContext, uid).getTripId();
+            if (current != null) tripIds.add(current);
+            for (DocumentSnapshot ref : refDocs) {
+                tripIds.add(ref.getId());
+            }
 
             List<TripRepository.TripInfo> trips = new ArrayList<>();
-            for (DocumentSnapshot ref : refs.getDocuments()) {
-                TripRepository.TripInfo trip = readTripOrNull(ref.getId());
+            for (String tripId : tripIds) {
+                TripRepository.TripInfo trip = readTripOrNull(tripId);
                 if (trip != null) trips.add(trip);
             }
-            TnLog.d(TnLog.TRIP, "내 여행 목록: " + trips.size() + "개 (참여 기록 " + refs.size() + "개)");
+            TnLog.d(TnLog.TRIP, "내 여행 목록: " + trips.size() + "개 (tripRefs " + refs.size()
+                    + "개, 진행 중 여행 " + (current == null ? "없음" : TnLog.shortId(current)) + ")");
             return trips;
         });
+    }
+
+    // tripRefs 문서의 참여 시각 (필드가 없거나 형식이 다르면 0 -> 맨 뒤)
+    private static long joinedAt(@NonNull DocumentSnapshot ref) {
+        Object value = ref.get("joinedAt");
+        return (value instanceof Timestamp) ? ((Timestamp) value).toDate().getTime() : 0L;
     }
 
     @Nullable

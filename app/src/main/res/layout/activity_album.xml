@@ -40,7 +40,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="전체" />
+            android:text="전체"
+            android:textSize="15sp"/>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/myAlbumButton"
@@ -48,7 +49,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="내 사진" />
+            android:text="내 사진"
+            android:textSize="15sp"/>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/locationAlbumButton"
@@ -56,7 +58,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="장소별" />
+            android:text="장소별"
+            android:textSize="15sp"/>
 
         <!-- 아직 서버에 올리지 않은 사진 (Room) -->
         <com.google.android.material.button.MaterialButton
@@ -65,7 +68,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="미업로드" />
+            android:text="미업로드"
+            android:textSize="13sp"/>
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <!-- 사진 누르면 PhotoDetailActivity(08) -->

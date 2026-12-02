@@ -6,7 +6,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -17,11 +20,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Tteonam">
-
         <activity
             android:name=".MainActivity"
-            android:screenOrientation="portrait"
             android:exported="true"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -29,108 +31,113 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
         <activity
             android:name=".LoginActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_login"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".SignUpActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_sign_up"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".CameraActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_camera"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ShareActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_share"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".PhotoMapActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_photo_map"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".AlbumActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_album"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".PhotoDetailActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_photo_detail"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".StatsActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_stats"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".RetroQuestionActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_retro_question"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".RetroViewActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_retro_view"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".RetroListActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_retro_list"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".GroupManageActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_group_manage"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".GroupJoinActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_group_join"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".TravelTypeActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_travel_type"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".AwardActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_award"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ExploreActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_explore"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".GroupCreateActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:label="@string/title_group_create"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".AlbumChoiceActivity"
+            android:exported="false"
+            android:label="@string/title_album"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
     </application>
 

@@ -139,19 +139,12 @@ public class AlbumChoiceActivity extends AuthenticatedActivity {
         public int getItemCount(){
             return list.size();
         }
-
-
     }
 
     // ───────────────────────── open album ─────────────────────────
 
     private void openAlbum(TripRepository.TripInfo tripInfo){
         Intent intent = new Intent(AlbumChoiceActivity.this, AlbumActivity.class);
-        intent.putExtra(AlbumActivity.EXTRA_TRIP_ID, tripInfo.tripId);
-        intent.putExtra(AlbumActivity.EXTRA_TRIP_NAME, tripInfo.name);
-        intent.putExtra(AlbumActivity.EXTRA_TRIP_TIME_ZONE, tripInfo.timeZone);   // 날짜별로 묶을 때 여행 시간대 기준
-        intent.putExtra(AlbumActivity.EXTRA_TRIP_START_AT, tripInfo.startAt);   // 미업로드 사진 판정용
-        intent.putExtra(AlbumActivity.EXTRA_TRIP_END_AT, tripInfo.endAt);
         startActivity(intent);
     }
 }

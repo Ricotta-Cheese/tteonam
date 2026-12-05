@@ -97,7 +97,7 @@ public class MainActivity extends AuthenticatedActivity {
         // 하단 탭·버튼: 아직 화면 내용은 비어 있지만 기획서의 화면 이동 순서대로 연결해 둔다.
         openOnClick(R.id.camera_button, CameraActivity.class);       // 04 촬영
         openOnClick(R.id.nav_map, PhotoMapActivity.class);           // 06 지도
-        openOnClick(R.id.nav_album, AlbumActivity.class);            // 07 앨범
+        openOnClick(R.id.nav_album, AlbumChoiceActivity.class);            // 07 앨범
         openOnClick(R.id.nav_retro, RetroListActivity.class);        // 12 회고 모음
         openOnClick(R.id.group_button, GroupManageActivity.class);   // 13 그룹 관리
         openOnClick(R.id.create_trip_button, GroupManageActivity.class);
@@ -105,6 +105,7 @@ public class MainActivity extends AuthenticatedActivity {
     }
 
     private void openOnClick(int viewId, Class<?> screen) {
+        // [병합 전] findViewById(viewId).setOnClickListener(v -> startActivity(new Intent(this, screen)));
         findViewById(viewId).setOnClickListener(v -> {
             TnLog.i(TnLog.SCREEN, "MainActivity → " + screen.getSimpleName());
             startActivity(new Intent(this, screen));

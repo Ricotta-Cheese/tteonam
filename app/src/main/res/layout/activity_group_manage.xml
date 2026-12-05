@@ -155,6 +155,7 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- [병합 전] <!- - 초대 QR / 코드 카드 - -> -->
             <!-- 초대 QR / 코드 카드 (방장만 표시) -->
             <LinearLayout
                 android:id="@+id/inviteCard"
@@ -203,7 +204,9 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
+                        <!-- [병합 전] <!- -나중에 하드코딩되어있는 초대코드 수정할 예정- -> -->
                         <!-- 코드가 없으면 "코드 발급"을 표시하고, 누르면 createInvite를 호출한다 -->
+                        <!-- [병합 전] android:text="K7Q2M9" -->
                         <TextView
                             android:id="@+id/tvInviteCode"
                             android:layout_width="wrap_content"
@@ -225,6 +228,7 @@
                             android:textSize="16sp" />
                     </LinearLayout>
 
+                    <!-- [병합 전] android:text="24시간 후 만료" -->
                     <TextView
                         android:id="@+id/expirationDate"
                         android:layout_width="wrap_content"
@@ -244,6 +248,7 @@
                 android:layout_marginBottom="8dp">
 
                 <!--멤버수 고치기-->
+                <!-- [병합 전] android:text="멤버 4" -->
                 <TextView
                     android:id="@+id/tvMemberTitle"
                     android:layout_width="wrap_content"

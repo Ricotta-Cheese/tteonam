@@ -22,3 +22,4 @@ public class RetroListActivity extends AuthenticatedActivity {
         });
     }
 }
+

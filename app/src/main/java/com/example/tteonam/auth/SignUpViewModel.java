@@ -11,8 +11,11 @@ import androidx.lifecycle.MutableLiveData;
 import com.example.tteonam.data.AuthRepository;
 import com.example.tteonam.util.TnLog;
 import com.google.firebase.auth.FirebaseUser;
+// [병합 전] import android.util.Log;
+// [병합 전] import com.example.tteonam.BuildConfig;
 
 public class SignUpViewModel extends AndroidViewModel {
+    // [병합 전] private static final String TAG = "SignUpViewModel";
     public enum Status {
         IDLE,
         CREATING_ACCOUNT,
@@ -157,6 +160,9 @@ public class SignUpViewModel extends AndroidViewModel {
 
     // 인증 오류 상세는 개발 빌드에서만 남긴다.
     private static void logDebug(String message, @Nullable Exception error) {
+        // [병합 전] if (BuildConfig.DEBUG) {
+        // [병합 전]     Log.w(TAG, message, error);
+        // [병합 전] }
         TnLog.d(TnLog.AUTH, message, error);
     }
 

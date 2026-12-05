@@ -12,6 +12,7 @@ import com.google.firebase.firestore.GeoPoint;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+// [병합 전] import android.util.Log;
 
 // Firestore: trips/{tripId}/photos/{photoId}
 // 필드 계약은 FirebaseControl/firestore.rules의 validPhoto와 functions/src/models.ts의 Photo를 따른다.
@@ -42,11 +43,13 @@ public final class PhotoDocument {
     private final String imagePath;
     @NonNull
     private final String thumbnailPath;
+    // [병합 전] @Nullable
     @NonNull
     private final String comment;
     private final boolean shareLocation;
     @Nullable
     private final GeoPoint location;
+    // [병합 전] @Nullable
     @NonNull
     private final String placeName;
     @NonNull
@@ -62,6 +65,8 @@ public final class PhotoDocument {
         this.thumbnailPath = b.thumbnailPath;
         this.comment = b.comment;
         this.shareLocation = b.shareLocation;
+        // [병합 전] this.location = b.location;
+        // [병합 전] this.placeName = b.placeName;
         // 위치 공유를 끄면 location=null, placeName=''로 저장하는 계약
         this.location = b.shareLocation ? b.location : null;
         this.placeName = b.shareLocation ? b.placeName : "";
@@ -71,13 +76,17 @@ public final class PhotoDocument {
     // ───────── Storage 경로 규칙 (한 곳에서만 만들기) ─────────
     // storage.rules·finalizePhoto는 확장자를 .jpg로만 허용한다.
     public static String imagePath(String tripId, String uid, String photoId) {
+        // [병합 전] return "trips/" + tripId + "/photos/" + uid + "/" + photoId + "/image.jpeg";
         return "trips/" + tripId + "/photos/" + uid + "/" + photoId + "/image.jpg";
     }
 
     public static String thumbnailPath(String tripId, String uid, String photoId) {
+        // [병합 전] return "trips/" + tripId + "/photos/" + uid + "/" + photoId + "/thumb.jpeg";
         return "trips/" + tripId + "/photos/" + uid + "/" + photoId + "/thumb.jpg";
     }
 
+    // [병합 전] // ───────── Firestore로 보낼 때 ─────────
+    // [병합 전] public Map<String, Object> toMap() {
     // ───────── Firestore로 보낼 때 (새 문서 생성용) ─────────
     // createdAt·updatedAt은 규칙상 request.time과 같아야 하므로 서버 타임스탬프를 쓴다.
     public Map<String, Object> toCreateMap() {
@@ -92,6 +101,9 @@ public final class PhotoDocument {
         map.put("thumbnailPath", thumbnailPath);
         map.put("comment", comment);
         map.put("shareLocation", shareLocation);
+        // [병합 전] if (comment != null) map.put("comment", comment);
+        // [병합 전] if (shareLocation && location != null) map.put("location", location);   // 위치 공유 안 하면 아예 안 보냄
+        // [병합 전] if (shareLocation && placeName != null) map.put("placeName", placeName);
         map.put("location", location);
         map.put("placeName", placeName);
         map.put("scene", scene);
@@ -116,6 +128,7 @@ public final class PhotoDocument {
             return b.build();
         } catch (IllegalStateException e) {
             // 서버 문서에 필수 필드가 빠져 있으면 앱을 죽이지 말고 이 문서만 건너뛰기
+            // [병합 전] Log.w("ttn", "사진 문서 형식 이상: " + doc.getId(), e);
             return null;
         }
     }
@@ -133,11 +146,13 @@ public final class PhotoDocument {
     public String getImagePath() { return imagePath; }
     @NonNull
     public String getThumbnailPath() { return thumbnailPath; }
+    // [병합 전] @Nullable
     @NonNull
     public String getComment() { return comment; }
     public boolean isShareLocation() { return shareLocation; }
     @Nullable
     public GeoPoint getLocation() { return location; }
+    // [병합 전] @Nullable
     @NonNull
     public String getPlaceName() { return placeName; }
     @NonNull
@@ -156,15 +171,18 @@ public final class PhotoDocument {
         private Timestamp capturedAt;
         private String imagePath;
         private String thumbnailPath;
+        // [병합 전] private String comment;
         private String comment = "";
         private boolean shareLocation = false;
         private GeoPoint location;
+        // [병합 전] private String placeName;
         private String placeName = "";
 
         private Builder(String authorId) { this.authorId = authorId; }
 
         public Builder visibility(String visibility) { this.visibility = visibility; return this; }
 
+        // [병합 전] public Builder capturedAt(long millis) { this.capturedAt = new Timestamp(new Date(millis)); return this; }
         // 규칙(capturedAt <= request.time)에 걸리지 않도록 서버 기준 현재 시각을 넘지 않게 한다.
         public Builder capturedAt(long millis) {
             long safe = Math.min(millis, ServerClock.now());
@@ -175,6 +193,7 @@ public final class PhotoDocument {
         private Builder paths(String image, String thumb) { this.imagePath = image; this.thumbnailPath = thumb; return this; }
 
         public Builder comment(@Nullable String comment) {
+            // [병합 전] this.comment = (comment == null || comment.trim().isEmpty()) ? null : comment.trim();
             this.comment = clip(comment, MAX_COMMENT_LENGTH);
             return this;
         }
@@ -186,6 +205,7 @@ public final class PhotoDocument {
             return this;
         }
 
+        // [병합 전] public Builder placeName(@Nullable String placeName) { this.placeName = placeName; return this; }
         public Builder placeName(@Nullable String placeName) {
             this.placeName = clip(placeName, MAX_PLACE_NAME_LENGTH);
             return this;

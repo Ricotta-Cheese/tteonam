@@ -44,10 +44,21 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+// [병합 전] import android.net.Uri;
+// [병합 전] import android.util.Log;
+// [병합 전] import androidx.activity.result.ActivityResult;
+// [병합 전] import androidx.activity.result.ActivityResultCallback;
+// [병합 전] import androidx.appcompat.app.AppCompatActivity;
+// [병합 전] import androidx.lifecycle.ViewTreeLifecycleOwner;
 
 // 현재 여행의 정보·멤버·초대 코드. 여행 데이터는 서버(trips/{tripId})에서 읽는다.
 public class GroupManageActivity extends AuthenticatedActivity {
     private ActivityGroupManageBinding binding;
+    // [병합 전] private String groupName;
+    // [병합 전] private String groupImage;
+    // [병합 전] private String inviteCode;
+    // [병합 전] private long getStartTime;
+    // [병합 전] ArrayList<Member> members = new ArrayList<>();
     private TripRepository repository;
 
     @Nullable private TripRepository.TripInfo trip;
@@ -83,6 +94,7 @@ public class GroupManageActivity extends AuthenticatedActivity {
         }
 
         WindowCompat.enableEdgeToEdge(getWindow());
+        // [병합 전] //setContentView(R.layout.activity_group_manage);
         binding = ActivityGroupManageBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
@@ -92,21 +104,72 @@ public class GroupManageActivity extends AuthenticatedActivity {
             return insets;
         });
 
+        // [병합 전] //test
+        // [병합 전] //groupName = "테스트";
+        // [병합 전] //화면 상태 확인
+        // [병합 전] groupViewUpdate();
+        // [병합 전] //멤버확인
+        // [병합 전] loadMembers();
         repository = new TripRepository(this);
 
         adapter = new MemberAdapter(members);
         binding.rvMembers.setLayoutManager(new LinearLayoutManager(this));
+        // [병합 전] binding.rvMembers.setAdapter(new MemberAdapter(members));
+        // [병합 전] ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), new ActivityResultCallback<ActivityResult>() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onActivityResult(ActivityResult o) {
+        // [병합 전]         if(o.getResultCode() == RESULT_OK && o.getData() != null) {
+        // [병합 전]             Intent data = o.getData();
+        // [병합 전]             SimpleDateFormat fmt = new SimpleDateFormat("yyyy.MM.dd.", Locale.KOREA);
+        // [병합 전]             fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        // [병합 전]             //그룹 이미지
+        // [병합 전]             groupImage = data.getStringExtra("groupImage");
+        // [병합 전]             if(groupImage != null){
+        // [병합 전]                 binding.ivGroupImage.setImageURI(Uri.parse(groupImage));
+        // [병합 전]             }
+        // [병합 전]             //그룹이름
+        // [병합 전]             groupName = data.getStringExtra("groupName");
+        // [병합 전]             binding.tvGroupName.setText(groupName);
+        // [병합 전]             //시작날짜
+        // [병합 전]             long startDate = data.getLongExtra("startDate",-1);
+        // [병합 전]             binding.gmStartDate.setText(fmt.format(new Date(startDate)));
+        // [병합 전]             //종료날짜
+        // [병합 전]             long endDate = data.getLongExtra("endDate",-1);
+        // [병합 전]             binding.gmEndDate.setText(fmt.format(new Date(endDate)));
+        // [병합 전]             //초대 코드
+        // [병합 전]             inviteCode = data.getStringExtra("inviteCode");
+        // [병합 전]             binding.tvInviteCode.setText(inviteCode);
+        // [병합 전]             makeQr();
+        // [병합 전]             //초대코드 시작시간
+        // [병합 전]             getStartTime = data.getLongExtra("currentTime",-1);
+        // [병합 전]             groupViewUpdate();
+        // [병합 전]         }
+        // [병합 전]     }
+        // [병합 전] });
         binding.rvMembers.setAdapter(adapter);
 
         //코드복사터치
         binding.btnCopy.setOnClickListener(view -> {
+            // [병합 전] //시스템한테 클립보드관리자를 받는다.
             if (invite == null) return;
             ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            // [병합 전] //복사할 문자열을 포장에 담는다.
+            // [병합 전] ClipData clip = ClipData.newPlainText("inviteCode",inviteCode);
+            // [병합 전] //클립보드에 올린다.
+            // [병합 전] clipboard.setPrimaryClip(clip);
+            // [병합 전] //토스트 띄우기
             clipboard.setPrimaryClip(ClipData.newPlainText("inviteCode", invite.code));
             TnLog.d(TnLog.GROUP, "초대 코드 복사");
             Toast.makeText(this, "복사완료", Toast.LENGTH_SHORT).show();
         });
 
+        // [병합 전] //back버튼
+        // [병합 전] binding.btnBack.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         finish();
+        // [병합 전]     }
+        // [병합 전] });
         // 코드가 없거나 만료됐으면 눌러서 새로 발급
         View.OnClickListener issue = view -> {
             if (invite == null || invite.expiresAt <= ServerClock.now()) issueInvite();
@@ -117,17 +180,34 @@ public class GroupManageActivity extends AuthenticatedActivity {
         binding.btnBack.setOnClickListener(view -> finish());
 
         //+새 그룹 버튼
+        // [병합 전] binding.btnNewGroup.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         launcher.launch(new Intent(GroupManageActivity.this, GroupCreateActivity.class));
+        // [병합 전]     }
         binding.btnNewGroup.setOnClickListener(view -> {
             TnLog.i(TnLog.SCREEN, "GroupManageActivity → GroupCreateActivity");
             tripLauncher.launch(new Intent(this, GroupCreateActivity.class));
         });
 
         //그룹참여 버튼
+        // [병합 전] binding.btnJoinGroup.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         startActivity(new Intent(GroupManageActivity.this, GroupJoinActivity.class));
+        // [병합 전]     }
         binding.btnJoinGroup.setOnClickListener(view -> {
             TnLog.i(TnLog.SCREEN, "GroupManageActivity → GroupJoinActivity");
             tripLauncher.launch(new Intent(this, GroupJoinActivity.class));
         });
 
+        // [병합 전] //여행끝내기 버튼
+        // [병합 전] binding.btnEndTrip.setOnClickListener(new View.OnClickListener() {
+        // [병합 전]     @Override
+        // [병합 전]     public void onClick(View view) {
+        // [병합 전]         //강제종료
+        // [병합 전]     }
+        // [병합 전] });
         // 여행 끝내기: 서버 함수가 아직 없어 버튼을 숨겨 둔다(backend.md "여행 종료는 별도 구현 단계").
 
         loadTrip();
@@ -135,18 +215,39 @@ public class GroupManageActivity extends AuthenticatedActivity {
 
     @Override
     protected void onResume() {
+        // [병합 전] //만료시간 표시
+        // [병합 전] binding.expirationDate.setText(stringExpirationTime());
         super.onResume();
         if (binding != null) handler.post(expiryTicker);
     }
 
+    // [병합 전] //만료기간 만들기
+    // [병합 전] private String stringExpirationTime() {
+    // [병합 전]     long currentTime = System.currentTimeMillis();
+    // [병합 전]     long expirationTime = getStartTime+(24 * 60 * 60 * 1000L);
+    // [병합 전]     SimpleDateFormat fmt = new SimpleDateFormat("HH시간 mm분 후 만료", Locale.KOREA);
+    // [병합 전]     fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+    // [병합 전]     if(expirationTime>currentTime) return fmt.format(new Date(expirationTime-currentTime));
+    // [병합 전]     else return "코드 만료됨";
     @Override
     protected void onPause() {
         handler.removeCallbacks(expiryTicker);
         super.onPause();
     }
 
+    // [병합 전] //qr코드 만들기
+    // [병합 전] private void makeQr(){
+    // [병합 전]     if(inviteCode == null)  return;
     // ───────────────────────── 서버에서 읽기 ─────────────────────────
 
+    // [병합 전] try {
+    // [병합 전]     //바코드를 만들 인코더 생성
+    // [병합 전]     BarcodeEncoder barcodeEncoder = new BarcodeEncoder();
+    // [병합 전]     //바코드를 bitmap으로 생성
+    // [병합 전]     Bitmap qr = barcodeEncoder.encodeBitmap(inviteCode, BarcodeFormat.QR_CODE, 400, 400);
+    // [병합 전]     binding.ivQr.setImageBitmap(qr);
+    // [병합 전] } catch (WriterException e) {
+    // [병합 전]     Log.e("TN","QR 생성 실패", e);
     private void loadTrip() {
         showMessage("불러오는 중…");
         repository.loadCurrentTrip().addOnCompleteListener(this, task -> {
@@ -170,6 +271,11 @@ public class GroupManageActivity extends AuthenticatedActivity {
         });
     }
 
+    // [병합 전] //화면에 그룹이 있을 때 없을 때 구분하는 함수
+    // [병합 전] private void groupViewUpdate() {
+    // [병합 전]     if(groupName == null) {
+    // [병합 전]         binding.inProcess.setVisibility(View.GONE);
+    // [병합 전]         binding.btnEndTrip.setVisibility(View.GONE);
     private void loadMembers(@NonNull String tripId) {
         repository.loadMembers(tripId).addOnCompleteListener(this, task -> {
             if (!task.isSuccessful()) {
@@ -227,10 +333,14 @@ public class GroupManageActivity extends AuthenticatedActivity {
         binding.btnNewGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
         binding.btnJoinGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
     }
+    // [병합 전] else {
+    // [병합 전]     binding.inProcess.setVisibility(View.VISIBLE);
+    // [병합 전]     binding.btnEndTrip.setVisibility(View.VISIBLE);
 
     private void renderTrip() {
         if (trip == null) return;
         binding.emptyGroup.setVisibility(View.GONE);
+        // [병합 전] //+그룹 버튼 잠금, 그룹참여
         binding.inProcess.setVisibility(View.VISIBLE);
         binding.btnNewGroup.setVisibility(View.GONE);
         binding.btnJoinGroup.setVisibility(View.GONE);
@@ -250,6 +360,11 @@ public class GroupManageActivity extends AuthenticatedActivity {
         renderInvite();
     }
 
+    // [병합 전] private void loadMembers() {
+    // [병합 전]     //멤버 레이어 테스트용
+    // [병합 전]     members.add(new Member("전찬영",true));
+    // [병합 전]     members.add(new Member("박이든",false));
+    // [병합 전]     members.add(new Member("임성민",false));
     private void renderInvite() {
         if (binding == null || trip == null) return;
         long now = ServerClock.now();   // 초대 만료 시각은 서버 시계 기준
@@ -279,8 +394,10 @@ public class GroupManageActivity extends AuthenticatedActivity {
     }
 
     //Adapter
+    // [병합 전] private class MemberAdapter extends RecyclerView.Adapter<MemberViewHolder> {
     private static class MemberAdapter extends RecyclerView.Adapter<MemberViewHolder> {
 
+        // [병합 전] private List<Member> data;
         private final List<Member> data;
 
         private MemberAdapter(List<Member> data) {
@@ -296,6 +413,14 @@ public class GroupManageActivity extends AuthenticatedActivity {
 
         @Override
         public void onBindViewHolder(@NonNull MemberViewHolder holder, int position) {
+            // [병합 전] Member member = data.get(position);
+            // [병합 전] holder.bind(member);
+            // [병합 전] if(position == getItemCount() - 1) {
+            // [병합 전]     holder.itemMemberBinding.divider.setVisibility(View.GONE);
+            // [병합 전] }
+            // [병합 전] else {
+            // [병합 전]     holder.itemMemberBinding.divider.setVisibility(View.VISIBLE);
+            // [병합 전] }
             holder.bind(data.get(position));
             holder.itemMemberBinding.divider.setVisibility(
                     position == getItemCount() - 1 ? View.GONE : View.VISIBLE);
@@ -308,6 +433,9 @@ public class GroupManageActivity extends AuthenticatedActivity {
     }
 
     //viewholder
+    // [병합 전] private class MemberViewHolder extends RecyclerView.ViewHolder {
+    // [병합 전]     private ItemMemberBinding itemMemberBinding;
+    // [병합 전]     public MemberViewHolder(@NonNull ItemMemberBinding itemBinding) {
     private static class MemberViewHolder extends RecyclerView.ViewHolder {
         private final ItemMemberBinding itemMemberBinding;
 
@@ -319,6 +447,13 @@ public class GroupManageActivity extends AuthenticatedActivity {
         private void bind(Member member) {
             String name = member.getName();
             itemMemberBinding.tvMemberName.setText(name);
+            // [병합 전] itemMemberBinding.tvAvatar.setText(name.substring(0, 1));
+            // [병합 전] if(member.isLeader()) {
+            // [병합 전]     itemMemberBinding.tvLeaderBadge.setVisibility(View.VISIBLE);
+            // [병합 전] }
+            // [병합 전] else {
+            // [병합 전]     itemMemberBinding.tvLeaderBadge.setVisibility(View.GONE);
+            // [병합 전] }
             // 이모지 등 서로게이트 문자도 한 글자로 자른다.
             itemMemberBinding.tvAvatar.setText(name.isEmpty() ? "?"
                     : name.substring(0, name.offsetByCodePoints(0, 1)));

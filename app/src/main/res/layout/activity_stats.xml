@@ -1,22 +1,692 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 여행 통계 화면 (StatsActivity)
+     - 상단 요약: 사진 수 / 방문 장소 수 / 사진 사이 이동 거리
+     - 시간대 그래프: 24시간을 3시간씩 8칸 (0,3,6,...,21시). 막대 높이는 Java에서 설정
+     - 장소: 사진이 많은 순 상위 3곳 (3곳 미만이면 남는 줄은 GONE)
+     - 멤버별 기록: RecyclerView + item_member_stat.xml -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/tn_background"
+    android:orientation="vertical"
     tools:context=".StatsActivity">
 
-    <TextView
-        android:id="@+id/screen_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/title_stats"
-        android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+    <!-- ===== 상단바 ===== -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="뒤로가기"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/tn_text" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/title_stats"
+            android:textColor="@color/tn_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnShare"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="공유"
+            android:src="@drawable/ic_share"
+            app:tint="@color/tn_text" />
+    </FrameLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="24dp">
+
+            <!-- 여행 정보 한 줄 -->
+            <TextView
+                android:id="@+id/tvTripInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/tn_text_secondary"
+                android:textSize="12sp"
+                tools:text="제주도 여행 · 10월 1일 - 3일 · 4명" />
+
+            <!-- ===== 요약 카드 3개 ===== -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <!-- 전체 찍은 사진 -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_camera"
+                        app:tint="@color/tn_primary" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="true"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvPhotoCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@color/tn_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold"
+                            tools:text="28" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="1dp"
+                            android:text="장"
+                            android:textColor="@color/tn_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="전체 찍은 사진"
+                        android:textColor="@color/tn_text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- 방문 장소 -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_place"
+                        app:tint="@color/tn_primary" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="true"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvPlaceCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@color/tn_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold"
+                            tools:text="9" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="1dp"
+                            android:text="곳"
+                            android:textColor="@color/tn_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="방문 장소"
+                        android:textColor="@color/tn_text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- 사진 사이 거리 -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_route"
+                        app:tint="@color/tn_primary" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="true"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvDistance"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@color/tn_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold"
+                            tools:text="12.4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="1dp"
+                            android:text="km"
+                            android:textColor="@color/tn_text"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="사진 사이 거리"
+                        android:textColor="@color/tn_text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <!-- ===== 시간대 그래프 카드 ===== -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="start|center_vertical"
+                        android:text="사진을 가장 많이 찍은 시간"
+                        android:textColor="@color/tn_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPeakTime"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="end|center_vertical"
+                        android:background="@drawable/bg_chip"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2dp"
+                        android:textColor="@color/tn_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        tools:text="오후 3시대" />
+                </FrameLayout>
+
+                <!-- 막대 영역: 막대는 아래에서 위로 자란다. 가장 높은 막대 = 100dp 기준 -->
+                <LinearLayout
+                    android:id="@+id/chartArea"
+                    android:layout_width="match_parent"
+                    android:layout_height="130dp"
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
+
+                    <!-- 0시 ~ 2시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar00"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="6dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="0시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 3시 ~ 5시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar03"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="0dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="3시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 6시 ~ 8시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar06"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="10dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="6시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 9시 ~ 11시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar09"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="36dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="9시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 12시 ~ 14시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar12"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="64dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="12시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 15시 ~ 17시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar15"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_primary"
+                            tools:layout_height="100dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="15시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 18시 ~ 20시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar18"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="56dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="18시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <!-- 21시 ~ 23시 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="bottom|center_horizontal"
+                        android:orientation="vertical">
+
+                        <View
+                            android:id="@+id/bar21"
+                            android:layout_width="22dp"
+                            android:layout_height="0dp"
+                            android:background="@drawable/bg_chart_bar"
+                            android:backgroundTint="@color/tn_chart_bar"
+                            tools:backgroundTint="@color/tn_chart_bar"
+                            tools:layout_height="24dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="21시"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- ===== 가장 많이 찍은 장소 TOP 3 ===== -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:text="가장 많이 찍은 장소"
+                    android:textColor="@color/tn_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <!-- 1위 -->
+                <LinearLayout
+                    android:id="@+id/rowPlace1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp">
+
+                    <TextView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:background="@drawable/bg_circle"
+                        android:backgroundTint="@color/tn_primary"
+                        android:gravity="center"
+                        android:text="1"
+                        android:textColor="@color/tn_on_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPlace1Name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_text"
+                        android:textSize="14sp"
+                        tools:text="함덕해수욕장" />
+
+                    <TextView
+                        android:id="@+id/tvPlace1Count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/tn_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="6장" />
+                </LinearLayout>
+
+                <!-- 2위 -->
+                <LinearLayout
+                    android:id="@+id/rowPlace2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp">
+
+                    <TextView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:background="@drawable/bg_circle"
+                        android:backgroundTint="@color/tn_track"
+                        android:gravity="center"
+                        android:text="2"
+                        android:textColor="@color/tn_text"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPlace2Name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_text"
+                        android:textSize="14sp"
+                        tools:text="협재해변" />
+
+                    <TextView
+                        android:id="@+id/tvPlace2Count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/tn_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="5장" />
+                </LinearLayout>
+
+                <!-- 3위 -->
+                <LinearLayout
+                    android:id="@+id/rowPlace3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp">
+
+                    <TextView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:background="@drawable/bg_circle"
+                        android:backgroundTint="@color/tn_track"
+                        android:gravity="center"
+                        android:text="3"
+                        android:textColor="@color/tn_text"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPlace3Name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_text"
+                        android:textSize="14sp"
+                        tools:text="비자림" />
+
+                    <TextView
+                        android:id="@+id/tvPlace3Count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/tn_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="4장" />
+                </LinearLayout>
+
+                <!-- 장소 정보가 하나도 없을 때 -->
+                <TextView
+                    android:id="@+id/tvPlaceEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:text="위치가 기록된 사진이 아직 없어요"
+                    android:textColor="@color/tn_text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- ===== 멤버별 기록 (RecyclerView) ===== -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:text="멤버별 기록"
+                    android:textColor="@color/tn_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvMemberStats"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never"
+                    tools:itemCount="4"
+                    tools:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                    tools:listitem="@layout/item_member_stat" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

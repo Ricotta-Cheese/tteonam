@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 통계 화면 멤버별 기록 한 줄 (rvMemberStats에서 사용)
+     이니셜 동그라미 / 이름 / 사진 수 막대 / 사진 수 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="7dp"
+    android:paddingBottom="7dp">
+
+    <!-- 이니셜: 색은 Java에서 backgroundTint로 멤버마다 다르게 -->
+    <TextView
+        android:id="@+id/tvAvatar"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:background="@drawable/bg_circle"
+        android:backgroundTint="@color/tn_primary"
+        android:gravity="center"
+        android:textColor="@color/tn_on_primary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        tools:text="지" />
+
+    <TextView
+        android:id="@+id/tvMemberName"
+        android:layout_width="52dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/tn_text"
+        android:textSize="14sp"
+        tools:text="지수" />
+
+    <!-- 사진 수 막대: max = 가장 많이 찍은 멤버의 사진 수 -->
+    <ProgressBar
+        android:id="@+id/pbPhotoCount"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="0dp"
+        android:layout_height="6dp"
+        android:layout_weight="1"
+        android:progressBackgroundTint="@color/tn_track"
+        android:progressTint="@color/tn_ink"
+        tools:max="9"
+        tools:progress="7" />
+
+    <TextView
+        android:id="@+id/tvPhotoCount"
+        android:layout_width="36dp"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:textColor="@color/tn_text_secondary"
+        android:textSize="12sp"
+        tools:text="7장" />
+</LinearLayout>

@@ -35,4 +35,9 @@
     <color name="photo_sunset_top">#F7C07A</color>
     <color name="photo_sunset_mid">#EC7442</color>
     <color name="photo_night_sea">#2C4664</color>
+
+    <!-- 통계 화면 -->
+    <color name="tn_primary_soft">#FBE3DA</color>  <!-- 주황 연한 배경: 태그 -->
+    <color name="tn_chart_bar">#D5DDD7</color>     <!-- 막대그래프 기본 막대 -->
+    <color name="tn_track">#EFE8E0</color>         <!-- 진행 막대 바탕 -->
 </resources>

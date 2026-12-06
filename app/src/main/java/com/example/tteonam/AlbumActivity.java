@@ -1,6 +1,7 @@
 package com.example.tteonam;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
@@ -8,15 +9,20 @@ import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
+import com.bumptech.glide.Glide;
 import com.example.tteonam.auth.AuthenticatedActivity;
 import com.example.tteonam.data.FirebaseProvider;
+import com.example.tteonam.data.JpegEncoder;
 import com.example.tteonam.databinding.ActivityAlbumBinding;
 import com.example.tteonam.databinding.ItemAlbumHeaderBinding;
 import com.example.tteonam.databinding.ItemPhotoBinding;
+import com.example.tteonam.databinding.ItemTripBinding;
+import com.example.tteonam.util.TnLog;
 import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.Filter;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
@@ -33,10 +39,13 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewbinding.ViewBinding;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,9 +54,7 @@ import java.util.Objects;
 import java.util.TimeZone;
 
 public class AlbumActivity extends AuthenticatedActivity {
-    private static final String TAG = "tn";
-
-    // Intent로 받는 값 이름 (AlbumChoiceActivity에서 보냄)
+    // Intent
     public static final String EXTRA_TRIP_ID = "trip_id";
     public static final String EXTRA_TRIP_NAME = "trip_name";
     public static final String EXTRA_TRIP_TIME_ZONE = "trip_time_zone";
@@ -56,7 +63,7 @@ public class AlbumActivity extends AuthenticatedActivity {
     public static final String EXTRA_TRIP_END_AT = "trip_end_at";
     public static final String EXTRA_TRIP_START_AT = "trip_start_at";
 
-    // 보기 모드 (버튼 4개)
+    // 앨범 모드
     private static final int MODE_ALL = 0;
     private static final int MODE_MINE = 1;
     private static final int MODE_LOCATION = 2;
@@ -81,8 +88,9 @@ public class AlbumActivity extends AuthenticatedActivity {
     private AlbumAdapter albumAdapter;
     private int mode = MODE_ALL;
 
-    // 버튼을 연달아 누르면 늦게 도착한 예전 결과는 버리기 위한 번호
     private int requestSeq = 0;
+
+    private final Map<String, byte[]> photoCache = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -116,7 +124,7 @@ public class AlbumActivity extends AuthenticatedActivity {
             finish();
             return;
         }
-        Log.d(TAG, "album act: " + tripName + " (" + tripId + ")");
+        TnLog.d(TnLog.ALBUM,tripName + " (" + tripId + ")");
 
         setPhotoList();
         setListeners();
@@ -127,7 +135,7 @@ public class AlbumActivity extends AuthenticatedActivity {
     // ───────────────────────── init ─────────────────────────
 
     private void setPhotoList() {
-        albumAdapter = new AlbumAdapter(photo -> openPhotoDetail(photo), photo -> onPhotoLongClick(photo));
+        albumAdapter = new AlbumAdapter((photo,position) -> openPhotoDetail(photo, position), (photo, position) -> onPhotoLongClick(photo, position));
 
         GridLayoutManager layoutManager = new GridLayoutManager(this, GRID_COLUMNS);
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -153,7 +161,7 @@ public class AlbumActivity extends AuthenticatedActivity {
     private void setMode(int newMode) {
         mode = newMode;
         int seq = ++requestSeq;
-        Log.d(TAG, "album act mode: " + newMode);
+        TnLog.d(TnLog.ALBUM,"mode: "+newMode);
 
         switch (newMode) {
             case MODE_ALL:
@@ -177,25 +185,27 @@ public class AlbumActivity extends AuthenticatedActivity {
         return fireStore.collection("trips").document(tripId).collection("photos");
     }
 
-    // 전체 / 장소별: 그룹에 공유된 업로드 완료 사진
-    // 보안 규칙상 조건 없이 photos 전체를 읽으면 거부됨 -> visibility, status 조건 필수
+    // 전체 / 장소별: (그룹에 공유되거나 자신의) 업로드 완료 사진
     private void loadGroupPhotos(int seq, boolean byPlace) {
         photosRef()
-                .whereEqualTo("visibility", PhotoDocument.VISIBILITY_GROUP)
+                .where(Filter.or(
+                        Filter.equalTo("visibility", PhotoDocument.VISIBILITY_GROUP),
+                        Filter.equalTo("authorId", uid)
+                ))
                 .whereEqualTo("status", PhotoDocument.STATUS_READY)
                 .orderBy("capturedAt", Query.Direction.DESCENDING)
                 .limit(PAGE_SIZE)
                 .get()
                 .addOnSuccessListener(this, snapshot -> {
-                    if (seq != requestSeq) return;   // 그사이 다른 버튼을 누름
+                    if (seq != requestSeq) return;   // 그 사이 다른 버튼을 누름
                     List<AlbumPhoto> photos = toAlbumPhotos(snapshot, false);
-                    Log.d(TAG, "album act 그룹 사진: " + photos.size() + "장");
+                    TnLog.d(TnLog.ALBUM,"전체 사진 " + photos.size()+"장");
                     showItems(byPlace ? groupByPlace(photos) : groupByDate(photos));
                 })
                 .addOnFailureListener(this, e -> onLoadFailed(seq, e));
     }
 
-    // 내 사진: 나만 보기 포함, 아직 업로드 중인 건 앱에서 거름
+    // Room 사진은 제외
     private void loadMyPhotos(int seq) {
         photosRef()
                 .whereEqualTo("authorId", uid)
@@ -205,24 +215,24 @@ public class AlbumActivity extends AuthenticatedActivity {
                 .addOnSuccessListener(this, snapshot -> {
                     if (seq != requestSeq) return;
                     List<AlbumPhoto> photos = toAlbumPhotos(snapshot, true);
-                    Log.d(TAG, "album act 내 사진: " + photos.size() + "장");
+                    TnLog.d(TnLog.ALBUM,"내 사진: " + photos.size() + "장");
                     showItems(groupByDate(photos));
                 })
                 .addOnFailureListener(this, e -> onLoadFailed(seq, e));
     }
 
-    // 미업로드: Room에 남아 있는 사진 (업로드가 끝나면 PhotoUploader가 Room에서 지움)
-    // 이 여행으로 공유하다 만 사진 + 여행 기간에 찍었는데 아직 여행이 안 정해진 사진
+    // 서버에 올라가지 않고 Room에 남아있는 사진(공유하다만 사진 + 여행이 안 정해진 사진)
+    // 한 기기에 여러 개의 계정이 같은 여행?
     private void loadUnuploadedPhotos(int seq) {
         PhotoDB.dbExecutor.execute(() -> {
-            List<Photo> locals = PhotoDB.get(this).photoDao().findUnuploadedForTrip(tripId, tripStartAt, tripEndAt);
+            List<Photo> locals = PhotoDB.get(AlbumActivity.this.getApplicationContext()).photoDao().findUnuploadedForTrip(tripId, tripStartAt, tripEndAt);
             List<AlbumPhoto> photos = new ArrayList<>();
             for (Photo local : locals) {
                 photos.add(AlbumPhoto.fromLocal(local));
             }
             runOnUiThread(() -> {
                 if (seq != requestSeq || isFinishing() || isDestroyed()) return;
-                Log.d(TAG, "album act 미업로드 사진: " + photos.size() + "장");
+                TnLog.d(TnLog.ALBUM,"미업로드: "+photos.size()+"장");
                 showItems(groupByDate(photos));
             });
         });
@@ -235,8 +245,8 @@ public class AlbumActivity extends AuthenticatedActivity {
                 PhotoDocument doc = PhotoDocument.fromSnapshot(document);
                 if (onlyReady && !PhotoDocument.STATUS_READY.equals(doc.getStatus())) continue;
                 photos.add(AlbumPhoto.fromServer(document.getId(), doc));
-            } catch (Exception e) {   // 필드가 빠진 문서 등은 건너뜀
-                Log.d(TAG, "album act 사진 문서 읽기 실패: " + document.getId(), e);
+            } catch (Exception e) {
+                TnLog.d(TnLog.ALBUM,"사진 문서 읽기 실패: "+document.getId(), e);
             }
         }
         return photos;
@@ -244,12 +254,12 @@ public class AlbumActivity extends AuthenticatedActivity {
 
     private void onLoadFailed(int seq, Exception e) {
         if (seq != requestSeq) return;
-        Log.d(TAG, "album act 사진 불러오기 실패", e);
+        TnLog.d(TnLog.ALBUM,"사진 불러오기 실패");
 
-        // 쿼리에 필요한 복합 인덱스가 서버에 없으면 FAILED_PRECONDITION (메시지에 인덱스 만드는 링크가 있음)
         if (e instanceof FirebaseFirestoreException
                 && ((FirebaseFirestoreException) e).getCode() == FirebaseFirestoreException.Code.FAILED_PRECONDITION) {
-            Log.d(TAG, "album act 인덱스 필요: " + e.getMessage());
+            TnLog.d(TnLog.ALBUM,"사진 인덱스 없음: " + e);
+
         }
         Toast.makeText(this, "서버에서 사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show();
         showItems(new ArrayList<>());
@@ -257,9 +267,9 @@ public class AlbumActivity extends AuthenticatedActivity {
 
     // ───────────────────────── group ─────────────────────────
 
-    // 날짜별 (여행 시간대 기준). photos는 최신순으로 정렬돼 있다고 가정
+    // 날짜별 정렬 (photos는 최신순으로 정렬돼 있다고 가정)
     private List<AlbumItem> groupByDate(List<AlbumPhoto> photos) {
-        SimpleDateFormat format = new SimpleDateFormat("yyyy.MM.dd (E)", Locale.KOREA);
+        SimpleDateFormat format = new SimpleDateFormat("yyyy.MM.dd (E)");
         if (tripTimeZone != null) format.setTimeZone(TimeZone.getTimeZone(tripTimeZone));
 
         List<AlbumItem> items = new ArrayList<>();
@@ -305,53 +315,66 @@ public class AlbumActivity extends AuthenticatedActivity {
     }
 
     // ───────────────────────── click ─────────────────────────
+    private void openPhotoDetail(AlbumPhoto photo, int position) {
+        TnLog.d(TnLog.ALBUM,"사진 클릭: " + photo.photoId + (photo.isLocal ? " (미업로드)" : ""));
 
-    // TODO: PhotoDetailActivity로 이동 (tripId, photoId). 미업로드 사진은 ShareActivity로 보낼지 팀과 정하기
-    private void openPhotoDetail(AlbumPhoto photo) {
-        Log.d(TAG, "album act 사진 클릭: " + photo.photoId + (photo.isLocal() ? " (미업로드)" : ""));
 //        Toast.makeText(AlbumActivity.this, "사진 상세 (준비 중)", Toast.LENGTH_SHORT).show();
-        Intent intent = new Intent(AlbumActivity.this, PhotoDetailActivity.class);
-        intent.putExtra(PhotoDetailActivity.EXTRA_POSITION, 1);
-        intent.putExtra(PhotoDetailActivity.EXTRA_LIST, );
 
-        startActivity(intent);
+        if(photo.isLocal){
+            Intent intent = new Intent(AlbumActivity.this, ShareActivity.class);
+            intent.putExtra(ShareActivity.EXTRA_PHOTO_ID, Long.parseLong(photo.photoId));
+            startActivity(intent);
+        }
+        else{
+            Intent intent = new Intent(AlbumActivity.this, PhotoDetailActivity.class);
+
+            ArrayList<String> ids = new ArrayList<>();
+            for (AlbumItem item : albumAdapter.getCurrentList()) {
+                if (item.type != AlbumItem.TYPE_PHOTO) continue;
+                ids.add(item.photo.photoId);
+            }
+            intent.putStringArrayListExtra(PhotoDetailActivity.EXTRA_LIST, ids);
+            intent.putExtra(PhotoDetailActivity.EXTRA_POSITION, position);
+            intent.putExtra(PhotoDetailActivity.EXTRA_TRIP_ID, tripId);
+
+            startActivity(intent);
+        }
     }
 
     // TODO: 여러 장 선택, 폰에 저장
-    private void onPhotoLongClick(AlbumPhoto photo) {
-        Log.d(TAG, "album act 사진 길게 누름: " + photo.photoId);
+    private void onPhotoLongClick(AlbumPhoto photo, int position) {
+        TnLog.d(TnLog.ALBUM,"길게 터치");
     }
 
     // ───────────────────────── album data ─────────────────────────
 
     // 사진 한 장 (서버 사진이면 doc, 미업로드 사진이면 local)
     private static class AlbumPhoto {
-        final String photoId;
-        final long capturedAt;
+        private final String photoId;
+        private final long capturedAt;
+        private final Boolean isLocal;
         @Nullable
-        final PhotoDocument doc;
+        private final PhotoDocument doc; // 서버
         @Nullable
-        final Photo local;   // Room 저장된 Photo
+        private final Photo local;   // Room 저장된 Photo
 
-        private AlbumPhoto(String photoId, long capturedAt, @Nullable PhotoDocument doc, @Nullable Photo local) {
+        private AlbumPhoto(String photoId, long capturedAt, Boolean isLocal, @Nullable PhotoDocument doc, @Nullable Photo local) {
             this.photoId = photoId;
             this.capturedAt = capturedAt;
+            this.isLocal = isLocal;
             this.doc = doc;
             this.local = local;
         }
 
         private static AlbumPhoto fromServer(String photoId, PhotoDocument doc) {
             Timestamp at = doc.getCapturedAt();
-            return new AlbumPhoto(photoId, at != null ? at.toDate().getTime() : 0L, doc, null);
+            return new AlbumPhoto(photoId, at != null ? at.toDate().getTime() : 0L, false, doc, null);
         }
 
         private static AlbumPhoto fromLocal(Photo local) {
-            return new AlbumPhoto("local-" + local.id, local.capturedAt, null, local);
+            return new AlbumPhoto(Long.toString(local.id), local.capturedAt, true, null, local);
         }
 
-        private boolean isLocal() {
-            return local != null;
-        }
 
         private String placeName() {
             return (doc != null && doc.getPlaceName() != null) ? doc.getPlaceName() : "";
@@ -396,7 +419,7 @@ public class AlbumActivity extends AuthenticatedActivity {
         }
     }
 
-    // 이전 목록과 새 목록을 비교해서 바뀐 칸만 다시 그림 (inner class 안에는 static을 못 둬서 여기에)
+    // 이전 목록과 새 목록을 비교해서 바뀐 칸만 다시 그림
     private static final DiffUtil.ItemCallback<AlbumItem> ALBUM_DIFF = new DiffUtil.ItemCallback<AlbumItem>() {
         @Override
         public boolean areItemsTheSame(@NonNull AlbumItem a, @NonNull AlbumItem b) {
@@ -407,52 +430,111 @@ public class AlbumActivity extends AuthenticatedActivity {
         public boolean areContentsTheSame(@NonNull AlbumItem a, @NonNull AlbumItem b) {
             if (a.type == AlbumItem.TYPE_HEADER) return Objects.equals(a.label, b.label);
             return Objects.equals(a.photo.thumbnailPath(), b.photo.thumbnailPath())
-                    && a.photo.isLocal() == b.photo.isLocal();
+                    && a.photo.isLocal.equals(b.photo.isLocal);
         }
     };
 
     // ───────────────────────── item_photo recyclerView ─────────────────────────
 
     private interface OnPhotoClickListener {
-        void onPhotoClick(AlbumPhoto photo);
+        void onPhotoClick(AlbumPhoto photo, int position);
     }
 
     // 사진 저장 등 동작
     private interface OnPhotoLongClickListener {
-        void onPhotoLongClick(AlbumPhoto photo);
+        void onPhotoLongClick(AlbumPhoto photo, int position);
     }
 
     private class HeaderViewHolder extends RecyclerView.ViewHolder {
         private final ItemAlbumHeaderBinding itemAlbumHeaderBinding;
 
-        HeaderViewHolder(@NonNull ItemAlbumHeaderBinding itemAlbumHeaderBinding) {
+        public HeaderViewHolder(@NonNull ItemAlbumHeaderBinding itemAlbumHeaderBinding) {
             super(itemAlbumHeaderBinding.getRoot());
             this.itemAlbumHeaderBinding = itemAlbumHeaderBinding;
         }
 
-        void bind(AlbumItem item) {
-            itemAlbumHeaderBinding.headerText.setText(item.label);
+        void bind(AlbumItem albumItem) {
+            itemAlbumHeaderBinding.headerText.setText(albumItem.label);
         }
     }
 
     private class PhotoViewHolder extends RecyclerView.ViewHolder {
         private final ItemPhotoBinding itemPhotoBinding;
 
-        PhotoViewHolder(@NonNull ItemPhotoBinding itemPhotoBinding) {
+        public PhotoViewHolder(@NonNull ItemPhotoBinding itemPhotoBinding) {
             super(itemPhotoBinding.getRoot());
             this.itemPhotoBinding = itemPhotoBinding;
         }
 
         void bind(AlbumPhoto photo) {
-            // TODO: 썸네일 넣기 (서버: thumbnailPath -> Storage getBytes, 미업로드: local.path 파일)
-            //       칸이 재사용되므로 늦게 도착한 이미지가 다른 칸에 그려지지 않게 경로를 tag로 비교
-            itemPhotoBinding.thumbImage.setImageDrawable(null);
-            itemPhotoBinding.thumbImage.setBackgroundColor(photo.isLocal() ? Color.rgb(255, 224, 178) : Color.LTGRAY);   // 테스트용: 미업로드는 주황
-            itemPhotoBinding.thumbImage.setTag(photo.isLocal() ? photo.local.path : photo.thumbnailPath());
+            Glide.with(AlbumActivity.this).clear(itemPhotoBinding.thumbImage);
+            itemPhotoBinding.thumbImage.setBackgroundColor(photo.isLocal ? Color.rgb(255, 224, 178) : Color.LTGRAY);   // 테스트용: 미업로드는 주황
+            itemPhotoBinding.thumbImage.setTag(photo.isLocal ? photo.local.path : photo.thumbnailPath());
+
+//            final int photoSize = 300;
+
+            if(photo.isLocal){
+                Glide.with(AlbumActivity.this).load(new File(photo.local.path)).centerCrop().into(itemPhotoBinding.thumbImage);
+//                Glide.with(AlbumActivity.this).load(new File(photo.local.path)).override(photoSize).centerCrop().into(itemPhotoBinding.thumbImage);
+            }
+            else{
+                if(photoCache.containsKey(photo.photoId) && photoCache.get(photo.photoId)!=null){
+                    Glide.with(AlbumActivity.this).load(photoCache.get(photo.photoId)).centerCrop().into(itemPhotoBinding.thumbImage);
+//                    Glide.with(AlbumActivity.this).load(bytes).override(photoSize).centerCrop().into(itemPhotoBinding.thumbImage);
+                    return;
+                }
+
+                String path = photo.thumbnailPath();
+                if(path == null) return;
+
+                firebaseStorage.getReference(path).getBytes(JpegEncoder.MAX_THUMB_BYTES)
+                        .addOnSuccessListener(AlbumActivity.this, bytes -> {
+                            if(!path.equals(itemPhotoBinding.thumbImage.getTag())){
+                                TnLog.d(TnLog.ALBUM,"사진 패싱");
+                                return;
+                            }
+                            photoCache.put(photo.photoId,bytes);
+                            Glide.with(AlbumActivity.this).load(bytes).centerCrop().into(itemPhotoBinding.thumbImage);
+//                            Glide.with(AlbumActivity.this).load(bytes).override(photoSize).centerCrop().into(itemPhotoBinding.thumbImage);
+                        })
+                        .addOnFailureListener(AlbumActivity.this, e -> TnLog.d(TnLog.ALBUM,"썸네일 받기 실패"));
+
+            }
         }
     }
 
-    private class AlbumAdapter extends ListAdapter<AlbumItem, RecyclerView.ViewHolder> {
+    public static int bindCnt = 0;
+
+    private class AlbumViewHolder extends RecyclerView.ViewHolder {
+        @Nullable
+        private HeaderViewHolder headerViewHolder;
+        @Nullable
+        private PhotoViewHolder photoViewHolder;
+
+        public AlbumViewHolder(@NonNull ViewBinding binding){
+            super(binding.getRoot());
+            if(binding instanceof ItemAlbumHeaderBinding){
+                this.headerViewHolder = new HeaderViewHolder((ItemAlbumHeaderBinding)binding);
+                this.photoViewHolder = null;
+            }
+            else{
+                this.headerViewHolder = null;
+                this.photoViewHolder =new PhotoViewHolder((ItemPhotoBinding)binding);
+            }
+        }
+
+        private void bind(AlbumItem albumItem){
+            TnLog.d(TnLog.ALBUM,(++bindCnt) + "번 바인딩");
+            if(albumItem.type == AlbumItem.TYPE_HEADER){
+                headerViewHolder.bind(albumItem);
+            }
+            else{
+                photoViewHolder.bind(albumItem.photo);
+            }
+        }
+    }
+
+    private class AlbumAdapter extends ListAdapter<AlbumItem, AlbumViewHolder> {
         private final OnPhotoClickListener listener;
         private final OnPhotoLongClickListener longListener;
 
@@ -469,26 +551,23 @@ public class AlbumActivity extends AuthenticatedActivity {
 
         @NonNull
         @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        public AlbumViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             LayoutInflater inflater = LayoutInflater.from(parent.getContext());
             if (viewType == AlbumItem.TYPE_HEADER) {
-                return new HeaderViewHolder(ItemAlbumHeaderBinding.inflate(inflater, parent, false));
+                return new AlbumViewHolder(ItemAlbumHeaderBinding.inflate(inflater, parent, false));
             }
-            return new PhotoViewHolder(ItemPhotoBinding.inflate(inflater, parent, false));
+            return new AlbumViewHolder(ItemPhotoBinding.inflate(inflater, parent, false));
         }
 
         @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+        public void onBindViewHolder(@NonNull AlbumViewHolder holder, int position) {
             AlbumItem item = getItem(position);
-            if (holder instanceof HeaderViewHolder) {
-                ((HeaderViewHolder) holder).bind(item);
-                return;
-            }
-            AlbumPhoto photo = item.photo;
-            ((PhotoViewHolder) holder).bind(photo);
-            holder.itemView.setOnClickListener(v -> listener.onPhotoClick(photo));
+            holder.bind(item);
+            if(item.type == AlbumItem.TYPE_HEADER) return;
+            holder.itemView.setOnClickListener(v -> listener.onPhotoClick(item.photo, position));
+//            holder.itemView.setOnLongClickListener(v -> longListener.onPhotoLongClick(item.photo));
             holder.itemView.setOnLongClickListener(v -> {
-                longListener.onPhotoLongClick(photo);
+                longListener.onPhotoLongClick(item.photo, position);
                 return true;
             });
         }

@@ -1,22 +1,514 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 09 여행 통계 (StatsActivity) — 요약 숫자 · 시간대별 사진 수 · 장소 순위 · 사진 유형 비율 · 멤버 어워드 바로가기 -->
+<!-- 서버 집계(trips/{tripId}/stats)는 아직 없음 → 지금은 앱에서 photos를 읽어 계산하는 방향 -->
+<!-- 그룹 통계이므로 비공개(private) 사진은 빼고 계산 (서버 계약) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/tn_background"
     tools:context=".StatsActivity">
 
-    <TextView
-        android:id="@+id/screen_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/title_stats"
-        android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <!-- 상단 바: 뒤로 · 제목 -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="뒤로"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/tn_ink" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:text="여행 통계"
+                android:textAppearance="@style/TextAppearance.Tteonam.Title"
+                android:textColor="@color/tn_ink" />
+        </RelativeLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="16dp">
+
+                <!-- 여행 이름 · 기간 · 인원 -->
+                <TextView
+                    android:id="@+id/tripInfoText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.Tteonam.Caption"
+                    tools:text="제주도 여행 · 10월 1일 – 3일 · 4명" />
+
+                <!-- ───── 요약 숫자 3칸 ───── -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:id="@+id/totalPhotosText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0장"
+                            android:textColor="@color/tn_ink"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            tools:text="28장" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="함께 찍은 사진"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:id="@+id/totalPlacesText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0곳"
+                            android:textColor="@color/tn_ink"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            tools:text="9곳" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="방문 장소"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- 위치를 공유한 사진들을 찍은 순서대로 이은 거리 -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:id="@+id/totalDistanceText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0km"
+                            android:textColor="@color/tn_ink"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            tools:text="12.4km" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="사진 사이 거리"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ───── 시간대별 사진 수 ───── -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="사진을 가장 많이 찍은 시간"
+                        android:textColor="@color/tn_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/peakHourText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textAppearance="@style/TextAppearance.Tteonam.Caption"
+                        tools:text="오후 2시에 가장 많이 찍었어요" />
+
+                    <!-- 막대 24개(0~23시)를 자바에서 채움: 막대 높이 = 그 시간 사진 수 / 최댓값 -->
+                    <!-- MPAndroidChart를 쓰기로 하면 이 자리를 BarChart로 바꾸면 됨 (의존성 추가 필요) -->
+                    <LinearLayout
+                        android:id="@+id/hourBars"
+                        android:layout_width="match_parent"
+                        android:layout_height="120dp"
+                        android:layout_marginTop="12dp"
+                        android:gravity="bottom"
+                        android:orientation="horizontal" />
+
+                    <!-- 아래 시간 눈금 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="0시"
+                            android:textColor="@color/tn_text_hint"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="6시"
+                            android:textColor="@color/tn_text_hint"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="12시"
+                            android:textColor="@color/tn_text_hint"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="18시"
+                            android:textColor="@color/tn_text_hint"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ───── 장소 순위 TOP 3 (item_rank.xml) ───── -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="가장 많이 찍은 장소"
+                        android:textColor="@color/tn_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/placeRankList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:nestedScrollingEnabled="false"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                        tools:itemCount="3"
+                        tools:listitem="@layout/item_rank" />
+
+                    <!-- 위치를 공유한 사진이 없을 때 -->
+                    <TextView
+                        android:id="@+id/placeEmptyText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="장소가 기록된 사진이 없어요"
+                        android:textAppearance="@style/TextAppearance.Tteonam.Caption"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- ───── 사진 유형 비율 ───── -->
+                <!-- 지금 서버 사진 문서의 scene(landscape/food/people/city) 기준. AI 태그 상위 분류로 바꾸면 칸 이름만 바꾸기 -->
+                <!-- 막대는 칸마다 layout_weight = 비율(%)로 표현 (자바에서 LayoutParams.weight 변경) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:id="@+id/typeTitleText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="사진 유형"
+                        android:textColor="@color/tn_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        tools:text="사진 유형 · 자연 여행형" />
+
+                    <LinearLayout
+                        android:id="@+id/typeBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="14dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@color/tn_divider"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/segLandscape"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0"
+                            android:background="#4E8A6A"
+                            tools:layout_weight="39" />
+
+                        <View
+                            android:id="@+id/segFood"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0"
+                            android:background="@color/tn_primary"
+                            tools:layout_weight="32" />
+
+                        <View
+                            android:id="@+id/segCity"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0"
+                            android:background="#3E7CB1"
+                            tools:layout_weight="15" />
+
+                        <View
+                            android:id="@+id/segPeople"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0"
+                            android:background="#B9A88F"
+                            tools:layout_weight="14" />
+                    </LinearLayout>
+
+                    <!-- 범례 2 × 2 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="10dp"
+                                android:layout_height="10dp"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="#4E8A6A" />
+
+                            <TextView
+                                android:id="@+id/legendLandscapeText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="자연 0%"
+                                android:textColor="@color/tn_text"
+                                android:textSize="13sp"
+                                tools:text="자연 39%" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="10dp"
+                                android:layout_height="10dp"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="@color/tn_primary" />
+
+                            <TextView
+                                android:id="@+id/legendFoodText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="음식 0%"
+                                android:textColor="@color/tn_text"
+                                android:textSize="13sp"
+                                tools:text="음식 32%" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="10dp"
+                                android:layout_height="10dp"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="#3E7CB1" />
+
+                            <TextView
+                                android:id="@+id/legendCityText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="도시 0%"
+                                android:textColor="@color/tn_text"
+                                android:textSize="13sp"
+                                tools:text="도시 15%" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="10dp"
+                                android:layout_height="10dp"
+                                android:background="@drawable/bg_avatar_circle"
+                                android:backgroundTint="#B9A88F" />
+
+                            <TextView
+                                android:id="@+id/legendPeopleText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="사람 0%"
+                                android:textColor="@color/tn_text"
+                                android:textSize="13sp"
+                                tools:text="사람 14%" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- ───── 멤버 어워드 바로가기 → AwardActivity ───── -->
+                <LinearLayout
+                    android:id="@+id/awardCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_stats_card"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_trophy"
+                        app:tint="#F2A88F" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="멤버 어워드"
+                            android:textColor="@color/tn_on_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="여행이 끝나면 멤버마다 상이 하나씩"
+                            android:textColor="@color/tn_text_hint"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="보기 ›"
+                        android:textColor="#F2A88F"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- 사진을 읽어 계산하는 동안 (자바에서 content와 전환. 지금은 자바가 없어서 숨김) -->
+    <ProgressBar
+        android:id="@+id/loading"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/tn_primary"
+        android:visibility="gone" />
+
+</FrameLayout>

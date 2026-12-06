@@ -76,10 +76,17 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".StatsActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/title_stats"
             android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+<!--            임시-->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".RetroQuestionActivity"
             android:exported="false"

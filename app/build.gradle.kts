@@ -129,6 +129,13 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
+
+    // fragment, recyclerview 옆으로 넘기기(PhotoDetailActivity)
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // 사진 확대 축소(PhotoDetailActivity)
+    implementation("io.getstream:photoview:1.0.2")
+    implementation("io.getstream:photoview-dialog:1.0.2")
 // [병합 전] //    camerax
 // [병합 전]     var camerax_version = "1.7.0-rc01"
 // [병합 전]     implementation("androidx.camera:camera-core:${camerax_version}")

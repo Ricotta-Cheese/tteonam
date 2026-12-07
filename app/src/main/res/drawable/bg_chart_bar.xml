@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 통계: 시간대 막대. 가장 많은 시간대만 Java에서 backgroundTint를 주황으로 바꾼다 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/white" />
+    <corners android:radius="6dp" />
+</shape>

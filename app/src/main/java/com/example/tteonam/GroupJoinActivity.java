@@ -43,6 +43,7 @@ public class GroupJoinActivity extends AuthenticatedActivity {
     private boolean joining = false;
     private boolean cameraGranted = false;
 
+    //카메라 권한 받기위한 런처
     private final ActivityResultLauncher<String> cameraPermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
                 cameraGranted = granted;

@@ -9,6 +9,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 public class PhotoDetailActivity extends AuthenticatedActivity {
+    public static final String EXTRA_POSITION = "position";
+    public static final String EXTRA_LIST = "list";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

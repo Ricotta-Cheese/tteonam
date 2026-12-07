@@ -120,6 +120,9 @@ dependencies {
     implementation(libs.room.runtime)
     annotationProcessor(libs.room.compiler)
 
+    // 이미지 배치
+    implementation("com.github.bumptech.glide:glide:4.16.0")
+
     // 초대 QR 생성·스캔
     implementation(libs.zxing.android.embedded)
 

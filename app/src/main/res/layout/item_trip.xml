@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앨범 선택(AlbumChoiceActivity)의 여행 카드 한 장: 왼쪽 여행 정보, 오른쪽 대표 사진 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    android:background="@drawable/bg_card"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tripName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/tn_ink"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            tools:text="제주도 여행" />
+
+        <TextView
+            android:id="@+id/tripDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/tn_text_secondary"
+            android:textSize="14sp"
+            tools:text="2026.12.02 ~ 2026.12.02" />
+
+        <TextView
+            android:id="@+id/tripMember"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/tn_text_secondary"
+            android:textSize="12sp"
+            tools:text="3명" />
+    </LinearLayout>
+
+    <!-- 여행 대표 사진 (여행 만들 때 고른 것). 없으면 기본 그림 -->
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/tripCover"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginStart="12dp"
+        android:contentDescription="여행 대표 사진"
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg_basic_group_image"
+        app:shapeAppearanceOverlay="@style/RoundedImage" />
+
+</LinearLayout>

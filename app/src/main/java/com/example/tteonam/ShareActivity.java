@@ -450,7 +450,7 @@ public class ShareActivity extends AuthenticatedActivity {
         binding.shareLocationSwitch.setVisibility(View.GONE);
         binding.tagChips.setVisibility(View.VISIBLE);
         binding.addTagButton.setVisibility(View.VISIBLE);
-        binding.backButton.setText("닫기");
+        binding.backButton.setContentDescription("닫기");   // 아이콘 버튼(새 레이아웃)이라 글자 대신 설명만 바꾼다
         binding.deletePhoto.setText("사진 삭제");
         binding.groupShareButton.setText("태그 저장 후 닫기");
         binding.tripText.setText("Jev가 태그를 고르는 중…");

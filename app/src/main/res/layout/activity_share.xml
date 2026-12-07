@@ -1,178 +1,196 @@
 <?xml version="1.0" encoding="utf-8"?>
-
+<!-- 05 사진 공유 (ShareActivity) — 코멘트 작성 + 공유 대상 선택 -->
+<!-- 사진·여행 정보를 불러오는 동안에는 content를 숨기고 loading만 보인다 (ShareActivity가 전환) -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/tn_background"
     tools:context=".ShareActivity">
 
-    <!-- [병합 전] android:orientation="vertical" -->
-    <!-- [병합 전] android:gravity="center_horizontal" -->
-    <!-- [병합 전] <ProgressBar -->
-    <!-- [병합 전]     android:id="@+id/loading" -->
-    <!-- [병합 전]     android:layout_width="wrap_content" -->
-    <!-- [병합 전]     android:layout_height="wrap_content" -->
-    <!-- [병합 전]     android:visibility="visible" -->
-    <!-- [병합 전]     app:layout_constraintTop_toTopOf="parent" -->
-    <!-- [병합 전]     app:layout_constraintBottom_toBottomOf="parent" -->
-    <!-- [병합 전]     app:layout_constraintStart_toStartOf="parent" -->
-    <!-- [병합 전]     app:layout_constraintEnd_toEndOf="parent" /> -->
-    <!-- [병합 전] <LinearLayout -->
-    <ScrollView
+    <LinearLayout
         android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true"
-        android:visibility="gone">
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
 
+        <!-- 상단 바: 나중에(기기에만 남김) · 제목 · 삭제 -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <!-- 공유하지 않고 기기에만 남김 (앨범 '미업로드'에서 다시 공유) -->
+            <ImageButton
+                android:id="@+id/backButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="나중에 공유하기"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/tn_ink" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:text="사진 공유"
+                android:textAppearance="@style/TextAppearance.Tteonam.Title"
+                android:textColor="@color/tn_ink" />
+
+            <Button
+                android:id="@+id/deletePhoto"
+                style="@style/Widget.Tteonam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:text="삭제"
+                android:textColor="@color/tn_error" />
+        </RelativeLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="16dp">
+
+                <ImageView
+                    android:id="@+id/photoImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="320dp"
+                    android:background="@color/tn_divider"
+                    android:contentDescription="촬영한 사진"
+                    android:scaleType="centerCrop" />
+
+                <!-- 사진을 올릴 여행 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_group"
+                        app:tint="@color/tn_primary" />
+
+                    <TextView
+                        android:id="@+id/tripText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:textColor="@color/tn_text"
+                        android:textSize="14sp"
+                        tools:text="제주도 여행에 올려요" />
+                </LinearLayout>
+
+                <!-- AI 태그는 업로드 후 서버가 분석한다(사진 분석 API). 태그 편집 화면 연결 전까지 숨김 -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/tagChips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/addTagButton"
+                    style="@style/Widget.Tteonam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+ 태그"
+                    android:visibility="gone" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/commentLayout"
+                    style="@style/Widget.Tteonam.TextInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="이 순간에 대한 한마디 (선택)"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="200">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/commentInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="top|start"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:maxLength="200"
+                        android:maxLines="3"
+                        android:minLines="3" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <!-- 업로드 후에는 위치 공유 여부를 바꿀 수 없다(서버 계약) -->
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/shareLocationSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:checked="true"
+                    android:text="촬영 위치 함께 올리기"
+                    android:textColor="@color/tn_text" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- 공유 대상: 누르면 바로 업로드 -->
         <LinearLayout
+            android:id="@+id/shareButtons"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:paddingStart="16dp"
+            android:paddingTop="8dp"
             android:paddingEnd="16dp"
             android:paddingBottom="16dp">
 
-            <!-- [병합 전] android:scaleType="fitCenter" -->
-            <!-- [병합 전] android:contentDescription="photo" /> -->
-            <ImageView
-                android:id="@+id/photoImage"
-                android:layout_width="300dp"
-                android:layout_height="400dp"
-                android:layout_marginTop="10dp"
-                android:contentDescription="촬영한 사진"
-                android:scaleType="fitCenter" />
-
-            <!-- 사진을 올릴 여행 -->
-            <!-- [병합 전] android:text="analysis" /> -->
-            <!-- [병합 전] android:id="@+id/analysisText" -->
-            <TextView
-                android:id="@+id/tripText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:textColor="#6F675F"
-                android:textSize="13sp"
-                tools:text="제주도 여행에 올려요" />
-
-            <!-- AI 태그는 업로드 후 서버가 분석한다(사진 분석 API). 태그 편집 화면 연결 전까지 숨김 -->
-            <!-- [병합 전]     android:layout_marginTop="10dp" /> -->
-            <!-- [병합 전] <TextView -->
-            <!-- [병합 전]     android:id="@+id/commentInput" -->
-            <!-- [병합 전]     android:layout_width="match_parent" -->
-            <!-- [병합 전]     android:layout_height="wrap_content" -->
-            <!-- [병합 전]     android:text="Input Comment"/> -->
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/tagChips"
-                android:layout_width="300dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:visibility="gone" />
-
-            <!-- [병합 전] android:text="+ Tag" /> -->
             <Button
-                android:id="@+id/addTagButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="+ 태그"
-                android:visibility="gone" />
+                android:id="@+id/noShareButton"
+                style="@style/Widget.Tteonam.Button.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="나만 보기" />
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/commentLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:hint="한마디 남기기 (선택)"
-                app:counterEnabled="true"
-                app:counterMaxLength="200">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/commentInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="textMultiLine|textCapSentences"
-                    android:maxLength="200"
-                    android:maxLines="3" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <!-- 업로드 후에는 위치 공유 여부를 바꿀 수 없다(서버 계약) -->
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/shareLocationSwitch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:checked="true"
-                android:text="촬영 위치 함께 올리기" />
-
-            <!-- [병합 전] android:layout_marginTop="10dp"> -->
-            <!-- [병합 전] android:layout_height="80dp" -->
-            <!-- [병합 전] android:orientation="horizontal" -->
-            <LinearLayout
-                android:id="@+id/fnButtons"
-                android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <!-- [병합 전] android:text="Back" /> -->
-                <Button
-                    android:id="@+id/backButton"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="나중에" />
-
-                <!-- [병합 전] android:text="Delete"/> -->
-                <Button
-                    android:id="@+id/deletePhoto"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="삭제" />
-            </LinearLayout>
-
-            <!-- [병합 전] android:layout_marginTop="10dp"> -->
-            <!-- [병합 전] android:layout_height="80dp" -->
-            <!-- [병합 전] android:orientation="horizontal" -->
-            <LinearLayout
-                android:id="@+id/shareButtons"
-                android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <!-- [병합 전] android:text="No Share" /> -->
-                <Button
-                    android:id="@+id/noShareButton"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="나만 보기" />
-
-                <!-- [병합 전] android:text="Group Share"/> -->
-                <Button
-                    android:id="@+id/groupShareButton"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="그룹에 공유" />
-            </LinearLayout>
+            <Button
+                android:id="@+id/groupShareButton"
+                style="@style/Widget.Tteonam.Button.Primary"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="그룹에 공유" />
         </LinearLayout>
-    </ScrollView>
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/loading"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:indeterminateTint="@color/tn_primary"
         android:visibility="visible"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 멤버 어워드: 수상 내역 한 줄 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:background="@drawable/bg_group_card"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="14dp">
+
+    <!-- 상 아이콘 -->
+    <TextView
+        android:id="@+id/tvAwardIcon"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/bg_icon_badge"
+        android:gravity="center"
+        android:textSize="18sp"
+        tools:text="📷" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvAwardName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#222222"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            tools:text="최다 촬영상" />
+
+        <!-- 근거 수치 (예: 오전 7시 전 4장) -->
+        <TextView
+            android:id="@+id/tvAwardReason"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/tn_text_secondary"
+            android:textSize="11sp"
+            tools:text="사진 48장" />
+    </LinearLayout>
+
+    <!-- 수상자 -->
+    <TextView
+        android:id="@+id/tvWinnerAvatar"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:background="@drawable/bg_avatar_circle"
+        android:gravity="center"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        tools:text="지" />
+
+    <TextView
+        android:id="@+id/tvWinnerName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:textColor="#222222"
+        android:textSize="12sp"
+        tools:text="지수" />
+</LinearLayout>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider로 다른 앱에 넘길 수 있는 폴더 (어워드 카드 이미지) -->
+<paths>
+    <cache-path name="award" path="award/" />
+</paths>

@@ -328,6 +328,21 @@
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@null"/>
+
+        <!-- 그룹 나가기 (방장이 아닌 멤버에게만 표시) -->
+        <Button
+            android:id="@+id/btnLeaveGroup"
+            android:visibility="gone"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_btn_outline"
+            android:stateListAnimator="@null"
+            android:text="그룹 나가기"
+            android:textColor="#D9534F"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null"/>
     </LinearLayout>
 
 </LinearLayout>

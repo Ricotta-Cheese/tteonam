@@ -134,4 +134,20 @@ public final class BackendErrors {
         }
         return message(e);
     }
+
+    // 그룹 나가기: 방장이면 서버가 거부한다(FAILED_PRECONDITION 또는 PERMISSION_DENIED로 가정).
+    @NonNull
+    public static String forLeaveTrip(@Nullable Throwable error) {
+        Throwable e = unwrap(error);
+        if (e instanceof FirebaseFunctionsException) {
+            switch (((FirebaseFunctionsException) e).getCode()) {
+                case FAILED_PRECONDITION:
+                case PERMISSION_DENIED:
+                    return "방장은 그룹을 나갈 수 없어요.";
+                default:
+                    break;
+            }
+        }
+        return message(e);
+    }
 }

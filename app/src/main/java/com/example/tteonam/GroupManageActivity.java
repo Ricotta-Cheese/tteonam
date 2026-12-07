@@ -16,6 +16,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -66,6 +67,7 @@ public class GroupManageActivity extends AuthenticatedActivity {
     private final ArrayList<Member> members = new ArrayList<>();
     private MemberAdapter adapter;
     private boolean issuingInvite = false;
+    private boolean leaving = false;
 
     // 만료 시간 표시를 1분마다 갱신
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -210,6 +212,9 @@ public class GroupManageActivity extends AuthenticatedActivity {
         // [병합 전] });
         // 여행 끝내기: 서버 함수가 아직 없어 버튼을 숨겨 둔다(backend.md "여행 종료는 별도 구현 단계").
 
+        //그룹 나가기 버튼 (방장은 나갈 수 없어서 renderTrip에서 숨긴다)
+        binding.btnLeaveGroup.setOnClickListener(view -> confirmLeave());
+
         loadTrip();
     }
 
@@ -322,6 +327,43 @@ public class GroupManageActivity extends AuthenticatedActivity {
         });
     }
 
+    // ───────────────────────── 그룹 나가기 ─────────────────────────
+
+    // 실수로 누르는 걸 막기 위해 한 번 더 물어본다.
+    private void confirmLeave() {
+        if (trip == null || leaving) return;
+        new AlertDialog.Builder(this)
+                .setTitle("그룹 나가기")
+                .setMessage("'" + trip.name + "' 그룹에서 나갈까요?\n나가면 이 여행의 사진과 기록을 더 이상 볼 수 없어요.")
+                .setPositiveButton("나가기", (dialog, which) -> leaveTrip())
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void leaveTrip() {
+        if (trip == null || leaving) return;
+        leaving = true;
+        String tripId = trip.tripId;
+        TnLog.i(TnLog.GROUP, "그룹 나가기 요청: " + tripId);
+        binding.btnLeaveGroup.setEnabled(false);
+        repository.leaveTrip(tripId).addOnCompleteListener(this, task -> {
+            leaving = false;
+            binding.btnLeaveGroup.setEnabled(true);
+            if (!task.isSuccessful()) {
+                TnLog.e(TnLog.GROUP, "그룹 나가기 실패", task.getException());
+                Toast.makeText(this, BackendErrors.forLeaveTrip(task.getException()), Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, "그룹에서 나왔어요", Toast.LENGTH_SHORT).show();
+            // 화면을 비우고 서버에서 다시 읽는다(다른 여행이 있으면 그 여행, 없으면 새 그룹·참여 버튼).
+            trip = null;
+            invite = null;
+            members.clear();
+            adapter.notifyDataSetChanged();
+            loadTrip();
+        });
+    }
+
     // ───────────────────────── 화면 그리기 ─────────────────────────
 
     private void showMessage(@NonNull String message) {
@@ -332,6 +374,7 @@ public class GroupManageActivity extends AuthenticatedActivity {
         boolean noTrip = trip == null;
         binding.btnNewGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
         binding.btnJoinGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
+        binding.btnLeaveGroup.setVisibility(View.GONE);
     }
     // [병합 전] else {
     // [병합 전]     binding.inProcess.setVisibility(View.VISIBLE);
@@ -357,6 +400,10 @@ public class GroupManageActivity extends AuthenticatedActivity {
         FirebaseUser user = FirebaseProvider.get(this).getAuth().getCurrentUser();
         boolean canInvite = trip.isOwner(user == null ? null : user.getUid()) && trip.isActive();
         binding.inviteCard.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+
+        // 그룹 나가기는 방장이 아닌 멤버만 (서버도 방장은 거부한다)
+        boolean isOwner = trip.isOwner(user == null ? null : user.getUid());
+        binding.btnLeaveGroup.setVisibility(isOwner ? View.GONE : View.VISIBLE);
         renderInvite();
     }
 

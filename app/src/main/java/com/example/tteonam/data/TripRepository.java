@@ -294,6 +294,28 @@ public final class TripRepository {
         });
     }
 
+    // ───────────────────────── 나가기 ─────────────────────────
+
+    // 그룹 나가기 (서버 함수 leaveTrip). 방장은 서버가 거부한다.
+    // 성공하면 기기에 기억한 현재 여행도 지운다.
+    // TODO: 입력 이름(tripId)은 createInvite와 같은 형식으로 가정 -> 서버 명세로 확인
+    @NonNull
+    public Task<Void> leaveTrip(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            String uid = requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            Tasks.await(TnLog.track(TnLog.TRIP, "leaveTrip",
+                    functions.getHttpsCallable("leaveTrip").call(input)));
+            CurrentTripStore store = store(uid);
+            if (tripId.equals(store.getTripId())) {
+                store.setTripId(null);
+            }
+            TnLog.i(TnLog.TRIP, "여행 나가기 완료: " + tripId);
+            return null;
+        });
+    }
+
     // ───────────────────────── helpers ─────────────────────────
 
     @NonNull

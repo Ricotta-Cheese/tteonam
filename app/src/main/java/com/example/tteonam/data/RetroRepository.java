@@ -22,11 +22,13 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.functions.FirebaseFunctions;
+import com.google.firebase.functions.HttpsCallableResult;
 import com.google.firebase.storage.FirebaseStorage;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -80,6 +82,7 @@ public final class RetroRepository {
         public final int photoCount;
         @Nullable public final String firstPhotoId;
         @Nullable public String coverThumbnailPath;   // 첫 챕터 사진의 썸네일 (읽지 못하면 null)
+        @Nullable public final String storyTitle;     // AI로 엮은 글이 있으면 그 제목
 
         RetroSummary(@NonNull TripRepository.TripInfo trip, @NonNull DocumentSnapshot doc) {
             this.trip = trip;
@@ -92,6 +95,8 @@ public final class RetroRepository {
             parsed.fillFromChapters(chapters instanceof Map ? (Map<?, ?>) chapters : null);
             photoCount = parsed.distinctPhotoCount();
             firstPhotoId = parsed.photoId(0);
+            RetroStory story = RetroStory.from(doc.get("story"));
+            storyTitle = story == null ? null : story.title;
         }
     }
 
@@ -118,17 +123,72 @@ public final class RetroRepository {
         }
     }
 
+    // AI로 엮은 회고록 글(story). 서버(composeRetrospectiveStory)만 만들고, 작성자는 제목·본문만 고친다.
+    // 본문의 "[사진N]" 한 줄은 imageIds[N-1] 사진 자리다.
+    public static final class RetroStory {
+        @NonNull public final String title;
+        @NonNull public final String body;
+        @NonNull public final List<String> imageIds;
+        public final long generatedAt;
+        public final long editedAt;
+
+        RetroStory(@NonNull String title, @NonNull String body, @NonNull List<String> imageIds,
+                   long generatedAt, long editedAt) {
+            this.title = title;
+            this.body = body;
+            this.imageIds = imageIds;
+            this.generatedAt = generatedAt;
+            this.editedAt = editedAt;
+        }
+
+        @Nullable
+        static RetroStory from(@Nullable Object value) {
+            if (!(value instanceof Map)) return null;
+            Map<?, ?> map = (Map<?, ?>) value;
+            Object title = map.get("title");
+            Object body = map.get("body");
+            if (!(title instanceof String) || !(body instanceof String)) return null;
+            List<String> ids = new ArrayList<>();
+            Object images = map.get("imageIds");
+            if (images instanceof List) {
+                for (Object id : (List<?>) images) if (id instanceof String) ids.add((String) id);
+            }
+            return new RetroStory((String) title, (String) body, ids,
+                    stamp(map.get("generatedAt")), stamp(map.get("editedAt")));
+        }
+
+        public boolean edited() {
+            return editedAt > generatedAt;
+        }
+
+        private static long stamp(@Nullable Object value) {
+            return value instanceof Timestamp ? ((Timestamp) value).toDate().getTime() : 0L;
+        }
+    }
+
+    // 글 엮기 결과
+    public static final class ComposeResult {
+        public final int excludedPhotoCount;
+
+        ComposeResult(int excludedPhotoCount) {
+            this.excludedPhotoCount = excludedPhotoCount;
+        }
+    }
+
     // 10 회고 질문을 시작할 때 필요한 값
     public static final class WritingContext {
         @NonNull public final TripRepository.TripInfo trip;
         @NonNull public final List<RetroPhoto> photos;
         @Nullable public final RetroDraft serverDraft;   // 수정할 때 서버에 저장된 내용
+        // 새로 쓰려는데 이 여행에 내 회고가 이미 있으면 그 id (여행마다 한 편)
+        @Nullable public final String existingRetroId;
 
         WritingContext(@NonNull TripRepository.TripInfo trip, @NonNull List<RetroPhoto> photos,
-                       @Nullable RetroDraft serverDraft) {
+                       @Nullable RetroDraft serverDraft, @Nullable String existingRetroId) {
             this.trip = trip;
             this.photos = photos;
             this.serverDraft = serverDraft;
+            this.existingRetroId = existingRetroId;
         }
     }
 
@@ -142,6 +202,7 @@ public final class RetroRepository {
         // photoId → 사진. 지워졌거나 비공개로 바뀌어 읽을 수 없으면 값이 null이다.
         @NonNull public final Map<String, RetroPhoto> photos;
         @NonNull public final List<String> memberNames;
+        @Nullable public final RetroStory story;
 
         RetroDetail(@NonNull TripRepository.TripInfo trip, @NonNull DocumentSnapshot doc,
                     @NonNull RetroDraft content, @NonNull Map<String, RetroPhoto> photos,
@@ -153,6 +214,7 @@ public final class RetroRepository {
             this.content = content;
             this.photos = photos;
             this.memberNames = memberNames;
+            story = RetroStory.from(doc.get("story"));
         }
     }
 
@@ -160,12 +222,14 @@ public final class RetroRepository {
     private final FirebaseProvider provider;
     private final FirebaseFirestore db;
     private final FirebaseStorage storage;
+    private final FirebaseFunctions functions;
 
     public RetroRepository(@NonNull Context context) {
         appContext = context.getApplicationContext();
         provider = FirebaseProvider.get(context);
         db = provider.getFirestore();
         storage = provider.getStorage();
+        functions = provider.getFunctions();
     }
 
     @Nullable
@@ -247,7 +311,15 @@ public final class RetroRepository {
             }
             List<RetroPhoto> photos = readSelectablePhotos(tripId, uid);
             RetroDraft serverDraft = null;
-            if (retroId != null) {
+            String existing = null;
+            if (retroId == null) {
+                QuerySnapshot mine = Tasks.await(retroCollection(tripId)
+                        .whereEqualTo("authorId", uid)
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(1)
+                        .get());
+                if (!mine.isEmpty()) existing = mine.getDocuments().get(0).getId();
+            } else {
                 DocumentSnapshot doc = Tasks.await(retroCollection(tripId).document(retroId).get());
                 if (!doc.exists()) {
                     throw new BackendErrors.UserFacingException("회고록을 찾을 수 없어요.");
@@ -257,32 +329,23 @@ public final class RetroRepository {
                 serverDraft.fillFromChapters(chapters instanceof Map ? (Map<?, ?>) chapters : null);
             }
             TnLog.d(TnLog.RETRO, "회고 작성 준비: 사진 " + photos.size() + "장");
-            return new WritingContext(trip, photos, serverDraft);
+            return new WritingContext(trip, photos, serverDraft, existing);
         });
     }
 
+    // 개인 회고록은 내가 찍은 사진만으로 만든다(나만 보기 사진 포함, AI 글에서는 빠진다).
     @NonNull
     private List<RetroPhoto> readSelectablePhotos(@NonNull String tripId, @NonNull String uid)
             throws Exception {
         CollectionReference photos = db.collection("trips").document(tripId).collection("photos");
-        // 조건 없는 전체 조회는 규칙이 거부하므로 두 쿼리를 합친다(API 문서 8절).
-        QuerySnapshot group = Tasks.await(photos
-                .whereEqualTo("visibility", PhotoDocument.VISIBILITY_GROUP)
-                .whereEqualTo("status", PhotoDocument.STATUS_READY)
-                .orderBy("capturedAt", Query.Direction.DESCENDING)
-                .limit(PHOTO_PAGE)
-                .get());
         QuerySnapshot mine = Tasks.await(photos
                 .whereEqualTo("authorId", uid)
                 .whereEqualTo("status", PhotoDocument.STATUS_READY)
                 .orderBy("capturedAt", Query.Direction.DESCENDING)
                 .limit(PHOTO_PAGE)
                 .get());
-        Map<String, RetroPhoto> merged = new LinkedHashMap<>();
-        for (DocumentSnapshot doc : group.getDocuments()) merged.put(doc.getId(), new RetroPhoto(doc));
-        for (DocumentSnapshot doc : mine.getDocuments()) merged.put(doc.getId(), new RetroPhoto(doc));
-        List<RetroPhoto> result = new ArrayList<>(merged.values());
-        result.sort((a, b) -> Long.compare(b.capturedAt, a.capturedAt));
+        List<RetroPhoto> result = new ArrayList<>();
+        for (DocumentSnapshot doc : mine.getDocuments()) result.add(new RetroPhoto(doc));
         return result;
     }
 
@@ -369,6 +432,13 @@ public final class RetroRepository {
                 }
             }
 
+            RetroStory story = RetroStory.from(doc.get("story"));
+            if (story != null) {
+                for (String photoId : story.imageIds) {
+                    if (!photos.containsKey(photoId)) photos.put(photoId, readPhotoOrNull(tripId, photoId));
+                }
+            }
+
             List<String> names = new ArrayList<>();
             QuerySnapshot members = Tasks.await(db.collection("trips").document(tripId)
                     .collection("members")
@@ -379,6 +449,43 @@ public final class RetroRepository {
                 if (name != null && !name.isEmpty()) names.add(name);
             }
             return new RetroDetail(trip, doc, content, photos, names);
+        });
+    }
+
+    // AI로 회고록 글 엮기(사람마다 여행당 성공 1회). 서버가 저장된 답변·사진으로 글을 만들어 story에 저장한다.
+    @NonNull
+    public Task<ComposeResult> composeStory(@NonNull String tripId, @NonNull String retroId,
+                                            @NonNull String[] questions) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            input.put("retroId", retroId);
+            input.put("questions", Arrays.asList(questions));
+            HttpsCallableResult result = Tasks.await(TnLog.track(TnLog.RETRO, "composeRetrospectiveStory",
+                    functions.getHttpsCallable("composeRetrospectiveStory")
+                            .withTimeout(150, TimeUnit.SECONDS)
+                            .call(input)));
+            Object data = result.getData();
+            Object excluded = data instanceof Map ? ((Map<?, ?>) data).get("excludedPhotoCount") : null;
+            TnLog.i(TnLog.RETRO, "회고록 글 엮기 완료: " + TnLog.shortId(retroId));
+            return new ComposeResult(excluded instanceof Number ? ((Number) excluded).intValue() : 0);
+        });
+    }
+
+    // 엮은 글을 직접 고친다. 규칙상 title·body·editedAt만 바꿀 수 있다.
+    @NonNull
+    public Task<Void> saveStory(@NonNull String tripId, @NonNull String retroId,
+                                @NonNull String title, @NonNull String body) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            awaitWrite(TnLog.track(TnLog.RETRO, "editStory",
+                    retroCollection(tripId).document(retroId).update(
+                            "story.title", title,
+                            "story.body", body,
+                            "story.editedAt", FieldValue.serverTimestamp(),
+                            "updatedAt", FieldValue.serverTimestamp())));
+            return null;
         });
     }
 

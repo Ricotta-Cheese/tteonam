@@ -16,9 +16,14 @@ import androidx.lifecycle.ViewModelProvider;
 import com.example.tteonam.auth.AuthValidator;
 import com.example.tteonam.auth.AuthenticatedActivity;
 import com.example.tteonam.auth.HomeViewModel;
+import com.example.tteonam.data.AwardSeenStore;
+import com.example.tteonam.data.FirebaseProvider;
+import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.util.TnLog;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.ListenerRegistration;
 
 public class MainActivity extends AuthenticatedActivity {
     private HomeViewModel viewModel;
@@ -36,6 +41,12 @@ public class MainActivity extends AuthenticatedActivity {
     private Button saveProfileButton;
 
     private TextView errorText;
+
+    // 여행 끝내기 감지: 앱이 켜져 있는 동안 현재 여행 문서를 지켜보다가
+    // completed가 되면 어워드(16)를 기기마다 한 번 띄운다.
+    private TripRepository tripRepository;
+    private ListenerRegistration tripListener;
+    private boolean watching;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +70,46 @@ public class MainActivity extends AuthenticatedActivity {
         viewModel = new ViewModelProvider(this).get(HomeViewModel.class);
         viewModel.getState().observe(this, this::render);
         viewModel.start();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (isRedirectingToLogin()) return;
+        watching = true;
+        if (tripRepository == null) tripRepository = new TripRepository(this);
+        tripRepository.loadCurrentTrip().addOnSuccessListener(this, trip -> {
+            if (!watching || trip == null) return;
+            stopWatchingTrip();
+            tripListener = tripRepository.listenTrip(trip.tripId, this::onTripChanged);
+        });
+    }
+
+    @Override
+    protected void onStop() {
+        watching = false;
+        stopWatchingTrip();
+        super.onStop();
+    }
+
+    private void stopWatchingTrip() {
+        if (tripListener != null) {
+            tripListener.remove();
+            tripListener = null;
+        }
+    }
+
+    private void onTripChanged(TripRepository.TripInfo trip) {
+        if (!watching || trip.isActive()) return;
+        FirebaseUser user = FirebaseProvider.get(this).getAuth().getCurrentUser();
+        if (user == null) return;
+        AwardSeenStore seen = new AwardSeenStore(this, user.getUid());
+        if (seen.seen(trip.tripId)) return;
+        seen.markSeen(trip.tripId);
+        TnLog.i(TnLog.SCREEN, "MainActivity → AwardActivity(여행 종료 감지)");
+        Intent intent = new Intent(this, AwardActivity.class);
+        intent.putExtra(AwardActivity.EXTRA_TRIP_ID, trip.tripId);
+        startActivity(intent);
     }
 
     private void bindViews() {
@@ -99,6 +150,7 @@ public class MainActivity extends AuthenticatedActivity {
         openOnClick(R.id.nav_map, PhotoMapActivity.class);           // 06 지도
         openOnClick(R.id.nav_album, AlbumChoiceActivity.class);            // 07 앨범
         openOnClick(R.id.nav_retro, RetroListActivity.class);        // 12 회고 모음
+        openOnClick(R.id.stats_card, StatsActivity.class);           // 09 여행 통계
         openOnClick(R.id.group_button, GroupManageActivity.class);   // 13 그룹 관리
         openOnClick(R.id.create_trip_button, GroupManageActivity.class);
         openOnClick(R.id.join_trip_button, GroupJoinActivity.class); // 14 그룹 참여

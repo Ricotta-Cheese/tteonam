@@ -167,6 +167,16 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
                 return;
             }
             RetroRepository.WritingContext context = task.getResult();
+            // 개인 회고록은 여행마다 한 편이다. 이미 있으면 새로 만들지 않고 그 회고록을 연다.
+            if (editRetroId == null && context.existingRetroId != null) {
+                Toast.makeText(this, R.string.retro_already_exists, Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(this, RetroViewActivity.class);
+                intent.putExtra(RetroViewActivity.EXTRA_TRIP_ID, tripId);
+                intent.putExtra(RetroViewActivity.EXTRA_RETRO_ID, context.existingRetroId);
+                startActivity(intent);
+                finish();
+                return;
+            }
             tripName = context.trip.name;
             tripNameText.setText(tripName.isEmpty() ? getString(R.string.title_retro_question) : tripName);
             photos.clear();
@@ -194,7 +204,9 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
             if (serverDraft != null) return serverDraft;
         }
         if (local != null) return local;
-        RetroDraft fresh = RetroDraft.newDraft();
+        // 새 회고의 문서 ID는 내 uid로 고정해 여행마다 한 편만 생기게 한다.
+        String uid = repository.currentUid();
+        RetroDraft fresh = uid != null ? new RetroDraft(uid, false) : RetroDraft.newDraft();
         draftStore.save(tripId, editRetroId, fresh);
         return fresh;
     }

@@ -16,6 +16,9 @@
     <string name="title_group_join">그룹 참여</string>
     <string name="title_travel_type">여행 유형</string>
     <string name="title_award">멤버 어워드</string>
+    <string name="placeholder_title">준비 중인 화면이에요</string>
+    <string name="placeholder_explore">다른 여행자가 공개한 회고록을 둘러보는 화면이에요.\n공개 회고 발행 기능이 준비되면 열려요.</string>
+    <string name="placeholder_travel_type">사진의 장면 비율과 촬영 시간대로 여행 유형을 알려 주는 화면이에요.\n곧 만들어질 예정이에요.</string>
     <string name="title_explore">공개 회고록 둘러보기</string>
 
     <string name="login_subtitle">찍고, 남기고, 끝나면 돌아보는 우리만의 여행 기록</string>
@@ -104,10 +107,26 @@
     <string name="retro_finish">회고록 만들기</string>
     <string name="retro_update">수정 완료</string>
     <string name="retro_saving">저장 중…</string>
-    <string name="retro_no_photos">이 여행에 고를 수 있는 사진이 없어요.
-사진을 공유한 뒤 회고를 만들어 주세요.</string>
+    <string name="retro_no_photos">이 여행에서 내가 찍은 사진이 없어요.
+사진을 올린 뒤 회고를 만들어 주세요.</string>
     <string name="retro_missing_photo">%1$d번 질문의 사진을 골라 주세요</string>
-    <string name="retro_picker_title">사진 고르기</string>
+    <string name="retro_already_exists">이 여행의 회고록은 이미 있어요. 그 회고록을 열게요.</string>
+    <string name="retro_story_title">AI로 엮은 회고록</string>
+    <string name="retro_story_empty">다섯 답변과 고른 사진으로 한 편의 글을 엮어 드려요. 여행마다 한 번만 만들 수 있고, 만든 뒤에는 직접 고칠 수 있어요.</string>
+    <string name="retro_story_compose">AI로 회고록 엮기</string>
+    <string name="retro_story_composing">글을 엮는 중… (최대 1분)</string>
+    <string name="retro_story_edit">글 고치기</string>
+    <string name="retro_story_edited">직접 고친 글</string>
+    <string name="retro_story_consent_title">회고록 글을 엮을까요?</string>
+    <string name="retro_story_consent">답변과 고른 사진의 태그가 외부 AI(BAZE)로 전송돼요. 나만 보기 사진은 보내지 않아요.\n\n여행마다 한 번만 만들 수 있어요. 만든 뒤에는 직접 고칠 수 있어요.</string>
+    <string name="retro_story_confirm">엮기</string>
+    <string name="retro_story_need_answer">답변을 하나 이상 써야 글을 엮을 수 있어요.</string>
+    <string name="retro_story_excluded">나만 보기 사진 %1$d장은 글에서 뺐어요.</string>
+    <string name="retro_story_save">저장</string>
+    <string name="retro_story_saved">글을 저장했어요</string>
+    <string name="retro_story_edit_title_hint">제목</string>
+    <string name="retro_story_edit_body_hint">본문 ([사진1] 같은 줄은 사진 자리예요)</string>
+    <string name="retro_picker_title">내 사진 고르기</string>
     <string name="retro_summary_photos">사진</string>
     <string name="retro_summary_places">장소</string>
     <string name="retro_summary_days">여행 일수</string>

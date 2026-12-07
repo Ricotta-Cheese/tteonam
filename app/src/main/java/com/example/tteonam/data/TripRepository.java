@@ -14,6 +14,7 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.functions.FirebaseFunctions;
@@ -67,6 +68,11 @@ public final class TripRepository {
 
         public boolean isActive() {
             return "active".equals(status);
+        }
+
+        // 여행 끝내기를 누를 수 있는 시각: 마지막 날 0시(endAt은 마지막 날 23:59:59.999).
+        public long endableFrom() {
+            return endAt + 1 - 24L * 60 * 60 * 1000;
         }
     }
 
@@ -236,6 +242,43 @@ public final class TripRepository {
             if (tripId.equals(store.getTripId())) store.setTripId(null);
             TnLog.i(TnLog.TRIP, "여행 나감: " + tripId);
             return stringField(result, "ownerId", null);
+        });
+    }
+
+    // 여행 끝내기(방장, 종료일 0시부터). 서버가 completed로 바꾸고 통계·어워드를 확정한다.
+    // 이미 끝난 여행이면 그대로 성공한다.
+    @NonNull
+    public Task<Void> endTrip(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            Tasks.await(TnLog.track(TnLog.TRIP, "endTrip",
+                    functions.getHttpsCallable("endTrip").call(input)));
+            TnLog.i(TnLog.TRIP, "여행 끝냄: " + tripId);
+            return null;
+        });
+    }
+
+    // 여행 하나를 읽는다. 멤버가 아니거나 없으면 null.
+    @NonNull
+    public Task<TripInfo> loadTrip(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            return readTripOrNull(tripId);
+        });
+    }
+
+    // 여행 문서를 실시간으로 지켜본다(여행 끝내기 감지용). 화면이 멈출 때 remove()한다.
+    @NonNull
+    public ListenerRegistration listenTrip(@NonNull String tripId,
+                                           @NonNull java.util.function.Consumer<TripInfo> onChange) {
+        return db.collection("trips").document(tripId).addSnapshotListener((doc, error) -> {
+            if (error != null) {
+                TnLog.w(TnLog.TRIP, "여행 실시간 구독 실패: " + tripId, error);
+                return;
+            }
+            if (doc != null && doc.exists()) onChange.accept(new TripInfo(doc));
         });
     }
 

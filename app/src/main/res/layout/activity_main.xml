@@ -96,8 +96,11 @@
                 android:paddingHorizontal="20dp"
                 android:paddingBottom="24dp">
 
-                <!-- 기록 요약 카드: 사진 수 · 방문 장소 · 이동 거리 (여행이 없어서 0) -->
+                <!-- 기록 요약 카드: 사진 수 · 방문 장소 · 이동 거리 (여행이 없어서 0). 누르면 09 여행 통계 -->
                 <LinearLayout
+                    android:id="@+id/stats_card"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_stats_card"

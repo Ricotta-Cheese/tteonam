@@ -118,8 +118,10 @@ public class RetroListActivity extends AuthenticatedActivity {
         LayoutInflater inflater = LayoutInflater.from(this);
         for (RetroRepository.RetroSummary retro : home.retros) {
             View card = inflater.inflate(R.layout.item_retro_card, cards, false);
-            ((TextView) card.findViewById(R.id.card_title)).setText(
-                    retro.title.isEmpty() ? retro.trip.name : retro.title);
+            // AI로 엮은 글이 있으면 그 제목을 카드 제목으로 쓴다.
+            String cardTitle = retro.storyTitle != null ? retro.storyTitle
+                    : retro.title.isEmpty() ? retro.trip.name : retro.title;
+            ((TextView) card.findViewById(R.id.card_title)).setText(cardTitle);
             String period = RetroFormat.period(retro.trip.startAt, retro.trip.endAt, retro.trip.timeZone);
             ((TextView) card.findViewById(R.id.card_meta)).setText(
                     getString(R.string.retro_card_meta, period, retro.trip.memberCount));

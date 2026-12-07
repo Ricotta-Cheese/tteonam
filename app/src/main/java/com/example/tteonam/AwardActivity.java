@@ -52,6 +52,9 @@ import java.util.TimeZone;
 // 동점이면 그 기록을 먼저 달성한 멤버에게 준다.
 public class AwardActivity extends AuthenticatedActivity {
 
+    // 여행 끝내기 직후·자동 표시에서 넘겨준다. 없으면 현재 여행(CurrentTripStore)을 쓴다.
+    public static final String EXTRA_TRIP_ID = "tripId";
+
     private static final int MAX_ITEM = 500;   // 한 여행에서 읽을 사진 수 상한
     private static final int DAWN_HOUR = 7;    // 이 시각 전에 찍은 사진 = 새벽 사진 (여행 시간대 기준)
 
@@ -94,7 +97,10 @@ public class AwardActivity extends AuthenticatedActivity {
     // 현재 여행(기기에 기억한 tripId, CurrentTripStore)을 읽는다. 시간대·이름·기간이 필요해서 여행 문서까지 받는다.
     private void loadTrip() {
         showMessage("어워드를 집계하는 중…");
-        repository.loadCurrentTrip().addOnCompleteListener(this, task -> {
+        String requested = getIntent().getStringExtra(EXTRA_TRIP_ID);
+        Task<TripRepository.TripInfo> load = requested != null
+                ? repository.loadTrip(requested) : repository.loadCurrentTrip();
+        load.addOnCompleteListener(this, task -> {
             if (!task.isSuccessful()) {
                 TnLog.e(TnLog.TRIP, "어워드: 여행 불러오기 실패", task.getException());
                 showMessage(BackendErrors.message(task.getException()));
@@ -106,7 +112,20 @@ public class AwardActivity extends AuthenticatedActivity {
                 return;
             }
             tripId = trip.tripId;
+            bindRetroButton(trip);
             loadAwards();
+        });
+    }
+
+    // 끝난 여행이면 어워드 다음 단계(10 회고 질문)로 가는 버튼을 보여 준다.
+    private void bindRetroButton(@NonNull TripRepository.TripInfo info) {
+        if (info.isActive()) return;
+        binding.btnWriteRetro.setVisibility(View.VISIBLE);
+        binding.btnWriteRetro.setOnClickListener(v -> {
+            TnLog.i(TnLog.SCREEN, "AwardActivity → RetroQuestionActivity");
+            Intent intent = new Intent(this, RetroQuestionActivity.class);
+            intent.putExtra(RetroQuestionActivity.EXTRA_TRIP_ID, info.tripId);
+            startActivity(intent);
         });
     }
 

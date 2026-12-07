@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.tteonam.auth.AuthenticatedActivity;
+import com.example.tteonam.data.AwardSeenStore;
 import com.example.tteonam.data.BackendErrors;
 import com.example.tteonam.data.FirebaseProvider;
 import com.example.tteonam.data.InviteCodes;
@@ -213,7 +214,8 @@ public class GroupManageActivity extends AuthenticatedActivity {
         // [병합 전]         //강제종료
         // [병합 전]     }
         // [병합 전] });
-        // 여행 끝내기: 서버 함수가 아직 없어 버튼을 숨겨 둔다(backend.md "여행 종료는 별도 구현 단계").
+        // 여행 끝내기: 방장에게만 보인다. 종료일 0시부터 누를 수 있다(서버 endTrip도 같은 조건).
+        binding.btnEndTrip.setOnClickListener(view -> confirmEndTrip());
 
         loadTrip();
     }
@@ -423,6 +425,7 @@ public class GroupManageActivity extends AuthenticatedActivity {
         boolean noTrip = trip == null;
         binding.btnNewGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
         binding.btnJoinGroup.setVisibility(noTrip ? View.VISIBLE : View.GONE);
+        binding.btnEndTrip.setVisibility(View.GONE);
     }
     // [병합 전] else {
     // [병합 전]     binding.inProcess.setVisibility(View.VISIBLE);
@@ -434,8 +437,10 @@ public class GroupManageActivity extends AuthenticatedActivity {
         // [병합 전] //+그룹 버튼 잠금, 그룹참여
         binding.inProcess.setVisibility(View.VISIBLE);
         binding.currentTripSection.setVisibility(View.VISIBLE);
-        binding.btnNewGroup.setVisibility(View.GONE);
-        binding.btnJoinGroup.setVisibility(View.GONE);
+        // 끝난 여행이면 다음 여행을 만들거나 참여할 수 있게 버튼을 보여 준다.
+        int nextTrip = trip.isActive() ? View.GONE : View.VISIBLE;
+        binding.btnNewGroup.setVisibility(nextTrip);
+        binding.btnJoinGroup.setVisibility(nextTrip);
 
         binding.tvGroupName.setText(trip.name);
         SimpleDateFormat fmt = new SimpleDateFormat("yyyy.MM.dd.", Locale.KOREA);
@@ -449,7 +454,46 @@ public class GroupManageActivity extends AuthenticatedActivity {
         FirebaseUser user = FirebaseProvider.get(this).getAuth().getCurrentUser();
         boolean canInvite = trip.isOwner(user == null ? null : user.getUid()) && trip.isActive();
         binding.inviteCard.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+        binding.btnEndTrip.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+        binding.btnEndTrip.setAlpha(ServerClock.now() >= trip.endableFrom() ? 1f : 0.5f);
         renderInvite();
+    }
+
+    private void confirmEndTrip() {
+        if (trip == null || !trip.isActive()) return;
+        if (ServerClock.now() < trip.endableFrom()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("아직 끝낼 수 없어요")
+                    .setMessage("여행 마지막 날부터 끝낼 수 있어요.")
+                    .setPositiveButton("확인", null)
+                    .show();
+            return;
+        }
+        String tripId = trip.tripId;
+        new AlertDialog.Builder(this)
+                .setTitle("‘" + trip.name + "’ 여행을 끝낼까요?")
+                .setMessage("모든 멤버에게 어워드가 열리고, 이후에는 사진을 더 올릴 수 없어요. 되돌릴 수 없어요.")
+                .setPositiveButton("여행 끝내기", (dialog, which) -> {
+                    binding.btnEndTrip.setEnabled(false);
+                    repository.endTrip(tripId).addOnCompleteListener(this, task -> {
+                        binding.btnEndTrip.setEnabled(true);
+                        if (!task.isSuccessful()) {
+                            TnLog.e(TnLog.GROUP, "여행 끝내기 실패", task.getException());
+                            Toast.makeText(this, BackendErrors.forEndTrip(task.getException()),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        TnLog.i(TnLog.SCREEN, "GroupManageActivity → AwardActivity(여행 종료)");
+                        FirebaseUser me = FirebaseProvider.get(this).getAuth().getCurrentUser();
+                        if (me != null) new AwardSeenStore(this, me.getUid()).markSeen(tripId);
+                        Intent intent = new Intent(this, AwardActivity.class);
+                        intent.putExtra(AwardActivity.EXTRA_TRIP_ID, tripId);
+                        startActivity(intent);
+                        loadTrip();
+                    });
+                })
+                .setNegativeButton("취소", null)
+                .show();
     }
 
     // [병합 전] private void loadMembers() {

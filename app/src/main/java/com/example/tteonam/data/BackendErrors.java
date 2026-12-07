@@ -150,4 +150,50 @@ public final class BackendErrors {
         }
         return message(e);
     }
+
+    // 여행 끝내기(endTrip). NOT_FOUND는 서버 함수가 아직 배포되지 않은 경우다.
+    @NonNull
+    public static String forEndTrip(@Nullable Throwable error) {
+        Throwable e = unwrap(error);
+        if (e instanceof FirebaseFunctionsException) {
+            switch (((FirebaseFunctionsException) e).getCode()) {
+                case FAILED_PRECONDITION:
+                    return "여행 마지막 날부터 끝낼 수 있어요.";
+                case PERMISSION_DENIED:
+                    return "방장만 여행을 끝낼 수 있어요.";
+                case NOT_FOUND:
+                    return "여행 끝내기 기능이 아직 서버에 준비되지 않았어요.";
+                default:
+                    break;
+            }
+        }
+        return message(e);
+    }
+
+    // 회고록 글 엮기(composeRetrospectiveStory)
+    @NonNull
+    public static String forComposeStory(@Nullable Throwable error) {
+        Throwable e = unwrap(error);
+        if (e instanceof FirebaseFunctionsException) {
+            switch (((FirebaseFunctionsException) e).getCode()) {
+                case ALREADY_EXISTS:
+                    return "이 회고록의 글은 이미 만들었어요. 직접 고칠 수 있어요.";
+                case ABORTED:
+                    return "글을 엮는 중이에요. 잠시 후 다시 확인해 주세요.";
+                case RESOURCE_EXHAUSTED:
+                    return "오늘 AI 사용 한도를 다 썼어요. 내일 다시 시도해 주세요.";
+                case FAILED_PRECONDITION:
+                    return "지금은 AI 글 엮기를 쓸 수 없어요. 답변이 비어 있지 않은지 확인해 주세요.";
+                case NOT_FOUND:
+                    return "글 엮기 기능이 아직 서버에 준비되지 않았어요.";
+                case INTERNAL:
+                    return "AI가 글을 제대로 만들지 못했어요. 다시 시도할 수 있어요(하루 AI 사용 횟수에는 포함돼요).";
+                case DEADLINE_EXCEEDED:
+                    return "응답이 늦어요. 잠시 후 회고록을 다시 열어 확인해 주세요.";
+                default:
+                    break;
+            }
+        }
+        return message(e);
+    }
 }

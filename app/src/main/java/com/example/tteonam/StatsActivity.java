@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.widget.TextView;
 
 import com.example.tteonam.auth.AuthenticatedActivity;
+import com.example.tteonam.util.TnLog;
 import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.data.RetroFormat;
 import androidx.core.graphics.Insets;
@@ -31,6 +32,15 @@ public class StatsActivity extends AuthenticatedActivity {
             return insets;
         });
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+        // 바로가기: 15 여행 유형(준비 중 화면) · 16 멤버 어워드
+        findViewById(R.id.cardTravelType).setOnClickListener(v -> {
+            TnLog.i(TnLog.SCREEN, "StatsActivity → TravelTypeActivity");
+            startActivity(new android.content.Intent(this, TravelTypeActivity.class));
+        });
+        findViewById(R.id.cardAward).setOnClickListener(v -> {
+            TnLog.i(TnLog.SCREEN, "StatsActivity → AwardActivity");
+            startActivity(new android.content.Intent(this, AwardActivity.class));
+        });
 
         TextView tripInfo = findViewById(R.id.tvTripInfo);
         TextView photoCount = findViewById(R.id.tvPhotoCount);

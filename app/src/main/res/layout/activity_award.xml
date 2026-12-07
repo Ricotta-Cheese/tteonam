@@ -179,4 +179,20 @@
         android:visibility="gone"
         app:backgroundTint="@null"
         tools:visibility="visible" />
+
+    <!-- 여행이 끝났을 때만: 어워드 다음 단계인 10 회고 질문으로 -->
+    <Button
+        android:id="@+id/btnWriteRetro"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:text="내 회고록 쓰러 가기"
+        android:textColor="@color/tn_primary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible" />
 </LinearLayout>

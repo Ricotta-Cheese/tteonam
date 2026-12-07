@@ -70,6 +70,40 @@ public final class TripRepository {
         }
     }
 
+    // users/{uid}/tripRefs 한 건. 나간 뒤에는 여행 문서를 읽을 수 없으므로 목록은 이 값만 쓴다.
+    public static final class TripRef {
+        @NonNull public final String tripId;
+        @NonNull public final String name;
+        public final long startAt;
+        public final long endAt;
+        @NonNull public final String timeZone;
+        public final long joinedAt;
+        public final long leftAt;
+        public final boolean left;
+
+        TripRef(@NonNull DocumentSnapshot doc) {
+            tripId = doc.getId();
+            name = orEmpty(doc.getString("name"));
+            startAt = millis(doc.getTimestamp("startAt"));
+            endAt = millis(doc.getTimestamp("endAt"));
+            String zone = doc.getString("timeZone");
+            timeZone = zone == null ? "UTC" : zone;
+            joinedAt = millis(doc.getTimestamp("joinedAt"));
+            leftAt = millis(doc.getTimestamp("leftAt"));
+            left = "left".equals(doc.getString("state"));
+        }
+    }
+
+    public static final class TripLists {
+        @NonNull public final List<TripRef> active;
+        @NonNull public final List<TripRef> past;
+
+        TripLists(@NonNull List<TripRef> active, @NonNull List<TripRef> past) {
+            this.active = active;
+            this.past = past;
+        }
+    }
+
     public static final class MemberInfo {
         @NonNull public final String uid;
         @NonNull public final String displayName;
@@ -141,22 +175,83 @@ public final class TripRepository {
                 TnLog.w(TnLog.TRIP, "저장된 여행에 접근할 수 없어 초기화: " + saved);
                 store.setTripId(null);
             }
-            QuerySnapshot refs = Tasks.await(db.collection("users").document(uid)
-                    .collection("tripRefs")
-                    .orderBy("joinedAt", Query.Direction.DESCENDING)
-                    .limit(1)
-                    .get());
-            if (refs.isEmpty()) {
-                TnLog.i(TnLog.TRIP, "참여한 여행 없음");
-                return null;
+            // 나간 여행(state=left)은 건너뛰고, 참여 중인 여행 중 가장 최근 것을 고른다.
+            for (TripRef ref : readTripRefs(uid).active) {
+                TripInfo trip = readTripOrNull(ref.tripId);
+                if (trip != null) {
+                    store.setTripId(trip.tripId);
+                    TnLog.i(TnLog.TRIP, "현재 여행(최근 참여) 선택: " + trip.tripId);
+                    return trip;
+                }
             }
-            String latest = refs.getDocuments().get(0).getId();
-            TripInfo trip = readTripOrNull(latest);
-            if (trip != null) {
-                store.setTripId(trip.tripId);
-                TnLog.i(TnLog.TRIP, "현재 여행(최근 참여) 선택: " + trip.tripId);
-            }
-            return trip;
+            TnLog.i(TnLog.TRIP, "참여한 여행 없음");
+            return null;
+        });
+    }
+
+    // 내 여행 목록(users/{uid}/tripRefs)을 참여 중 / 지난 그룹으로 나눈다.
+    // 한 사람의 여행 수는 적으므로 한 번에 읽고 기기에서 나눈다(state가 없는 예전 문서는 참여 중).
+    @NonNull
+    public Task<TripLists> loadTripLists() {
+        return Tasks.call(IO, () -> readTripRefs(requireUid()));
+    }
+
+    @NonNull
+    private TripLists readTripRefs(@NonNull String uid) throws Exception {
+        QuerySnapshot refs = Tasks.await(db.collection("users").document(uid)
+                .collection("tripRefs")
+                .orderBy("joinedAt", Query.Direction.DESCENDING)
+                .get());
+        List<TripRef> active = new ArrayList<>();
+        List<TripRef> past = new ArrayList<>();
+        for (DocumentSnapshot doc : refs.getDocuments()) {
+            TripRef ref = new TripRef(doc);
+            (ref.left ? past : active).add(ref);
+        }
+        // 지난 그룹은 최근에 나간 순서로 보여 준다.
+        past.sort((a, b) -> Long.compare(b.leftAt, a.leftAt));
+        TnLog.d(TnLog.TRIP, "여행 목록: 참여 중 " + active.size() + ", 지난 그룹 " + past.size());
+        return new TripLists(active, past);
+    }
+
+    // 그룹 관리 화면에서 다른 그룹을 고르면 그 그룹을 현재 여행으로 기억한다.
+    public void selectTrip(@NonNull String tripId) {
+        FirebaseUser user = provider.getAuth().getCurrentUser();
+        if (user == null) return;
+        store(user.getUid()).setTripId(tripId);
+        TnLog.i(TnLog.TRIP, "현재 여행 변경: " + tripId);
+    }
+
+    // 그룹 나가기. 서버가 멤버 목록과 내 여행 목록(state=left)을 한 번에 바꾼다.
+    // 방장은 혼자 남았을 때만 나갈 수 있다(아니면 failed-precondition). 결과는 방장 uid(남은 멤버가 없으면 null).
+    @NonNull
+    public Task<String> leaveTrip(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            String uid = requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            HttpsCallableResult result = Tasks.await(TnLog.track(TnLog.TRIP, "leaveTrip",
+                    functions.getHttpsCallable("leaveTrip").call(input)));
+            CurrentTripStore store = store(uid);
+            if (tripId.equals(store.getTripId())) store.setTripId(null);
+            TnLog.i(TnLog.TRIP, "여행 나감: " + tripId);
+            return stringField(result, "ownerId", null);
+        });
+    }
+
+    // 여행 통계·유형·어워드를 서버가 계산해 돌려준다(trips/{tripId}/stats/summary와 같은 내용).
+    // 30초 안에 다시 부르면 저장된 값을 준다(cached=true). 필드 정의는 FirebaseControl/docs/backend.md.
+    @NonNull
+    @SuppressWarnings("unchecked")
+    public Task<Map<String, Object>> refreshTripStats(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            HttpsCallableResult result = Tasks.await(TnLog.track(TnLog.TRIP, "refreshTripStats",
+                    functions.getHttpsCallable("refreshTripStats").call(input)));
+            Object data = result.getData();
+            return data instanceof Map ? (Map<String, Object>) data : new HashMap<>();
         });
     }
 

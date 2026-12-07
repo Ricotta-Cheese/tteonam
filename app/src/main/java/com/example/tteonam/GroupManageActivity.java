@@ -12,6 +12,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -31,6 +33,7 @@ import com.example.tteonam.data.JpegEncoder;
 import com.example.tteonam.data.ServerClock;
 import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.databinding.ActivityGroupManageBinding;
+import com.example.tteonam.databinding.ItemGroupRowBinding;
 import com.example.tteonam.databinding.ItemMemberBinding;
 import com.example.tteonam.util.TnLog;
 import com.google.firebase.auth.FirebaseUser;
@@ -201,6 +204,8 @@ public class GroupManageActivity extends AuthenticatedActivity {
             tripLauncher.launch(new Intent(this, GroupJoinActivity.class));
         });
 
+        binding.btnLeaveGroup.setOnClickListener(view -> confirmLeave());
+
         // [병합 전] //여행끝내기 버튼
         // [병합 전] binding.btnEndTrip.setOnClickListener(new View.OnClickListener() {
         // [병합 전]     @Override
@@ -257,9 +262,13 @@ public class GroupManageActivity extends AuthenticatedActivity {
                 return;
             }
             trip = task.getResult();
+            loadTripLists();
             if (trip == null) {
                 TnLog.i(TnLog.GROUP, "참여한 그룹 없음");
                 showMessage("아직 참여한 그룹이 없어요");
+                // 참여 중인 그룹이 없어도 지난 그룹 목록은 보여 준다.
+                binding.inProcess.setVisibility(View.VISIBLE);
+                binding.currentTripSection.setVisibility(View.GONE);
                 return;
             }
             invite = repository.cachedInvite(trip.tripId);
@@ -322,6 +331,88 @@ public class GroupManageActivity extends AuthenticatedActivity {
         });
     }
 
+    // ───────────────────────── 그룹 목록·나가기 ─────────────────────────
+
+    // 참여 중인 다른 그룹(누르면 현재 그룹으로 전환)과 지난 그룹(내가 나간 그룹)을 그린다.
+    private void loadTripLists() {
+        repository.loadTripLists().addOnCompleteListener(this, task -> {
+            if (!task.isSuccessful()) {
+                TnLog.e(TnLog.GROUP, "여행 목록 불러오기 실패", task.getException());
+                return;
+            }
+            TripRepository.TripLists lists = task.getResult();
+            binding.otherGroupsList.removeAllViews();
+            for (TripRepository.TripRef ref : lists.active) {
+                if (trip != null && ref.tripId.equals(trip.tripId)) continue;
+                addGroupRow(binding.otherGroupsList, ref, "전환", v -> {
+                    repository.selectTrip(ref.tripId);
+                    loadTrip();
+                });
+            }
+            binding.otherGroupsSection.setVisibility(
+                    binding.otherGroupsList.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+            binding.pastGroupsList.removeAllViews();
+            for (TripRepository.TripRef ref : lists.past) {
+                addGroupRow(binding.pastGroupsList, ref, "나감", null);
+            }
+            binding.pastGroupsSection.setVisibility(lists.past.isEmpty() ? View.GONE : View.VISIBLE);
+        });
+    }
+
+    private void addGroupRow(@NonNull ViewGroup parent, @NonNull TripRepository.TripRef ref,
+                             @NonNull String badge, @Nullable View.OnClickListener onClick) {
+        ItemGroupRowBinding row = ItemGroupRowBinding.inflate(getLayoutInflater(), parent, false);
+        row.tvRowName.setText(ref.name.isEmpty() ? "이름 없는 그룹" : ref.name);
+        if (ref.startAt > 0) {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy.MM.dd.", Locale.KOREA);
+            fmt.setTimeZone(TimeZone.getTimeZone(ref.timeZone));
+            row.tvRowDates.setText(fmt.format(new Date(ref.startAt)) + " ~ "
+                    + fmt.format(new Date(ref.endAt)));
+        }
+        row.tvRowBadge.setText(badge);
+        if (onClick != null) row.getRoot().setOnClickListener(onClick);
+        parent.addView(row.getRoot());
+    }
+
+    private void confirmLeave() {
+        if (trip == null) return;
+        FirebaseUser user = FirebaseProvider.get(this).getAuth().getCurrentUser();
+        boolean owner = trip.isOwner(user == null ? null : user.getUid());
+        // 방장 위임은 없다. 방장은 다른 멤버가 모두 나간 뒤에만 나갈 수 있다(서버도 거부한다).
+        if (owner && trip.memberCount > 1) {
+            new AlertDialog.Builder(this)
+                    .setTitle("지금은 나갈 수 없어요")
+                    .setMessage("방장은 다른 멤버가 모두 나간 뒤에 나갈 수 있어요.")
+                    .setPositiveButton("확인", null)
+                    .show();
+            return;
+        }
+        String message = owner
+                ? "혼자 남은 그룹이라 나가면 여행이 종료돼요. 올린 사진은 그룹에 남아요."
+                : "나가면 이 그룹의 사진을 더 볼 수 없어요. 올린 사진은 그룹에 남아요.";
+        String tripId = trip.tripId;
+        new AlertDialog.Builder(this)
+                .setTitle("‘" + trip.name + "’에서 나갈까요?")
+                .setMessage(message)
+                .setPositiveButton("나가기", (dialog, which) -> {
+                    binding.btnLeaveGroup.setEnabled(false);
+                    repository.leaveTrip(tripId).addOnCompleteListener(this, task -> {
+                        binding.btnLeaveGroup.setEnabled(true);
+                        if (!task.isSuccessful()) {
+                            Toast.makeText(this, BackendErrors.message(task.getException()),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        Toast.makeText(this, "그룹에서 나왔어요", Toast.LENGTH_SHORT).show();
+                        trip = null;
+                        invite = null;
+                        loadTrip();   // 남은 그룹 중 가장 최근 그룹으로 바뀐다
+                    });
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
     // ───────────────────────── 화면 그리기 ─────────────────────────
 
     private void showMessage(@NonNull String message) {
@@ -342,6 +433,7 @@ public class GroupManageActivity extends AuthenticatedActivity {
         binding.emptyGroup.setVisibility(View.GONE);
         // [병합 전] //+그룹 버튼 잠금, 그룹참여
         binding.inProcess.setVisibility(View.VISIBLE);
+        binding.currentTripSection.setVisibility(View.VISIBLE);
         binding.btnNewGroup.setVisibility(View.GONE);
         binding.btnJoinGroup.setVisibility(View.GONE);
 

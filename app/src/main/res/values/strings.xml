@@ -74,4 +74,51 @@
     <string name="action_retry_profile">닉네임 다시 저장하기</string>
 
     <string name="login_sign_up_done">가입이 완료됐어요. 로그인해 주세요.</string>
+
+    <!-- 10·11·12 회고록. 질문 문구는 서버에 저장하지 않으므로 순서를 바꾸면 기존 회고의 q1~q5 의미가 바뀐다. -->
+    <string-array name="retro_questions">
+        <item>이번 여행에서 가장 기억에 남는 순간은 언제였나요?</item>
+        <item>가장 맛있었던 음식이나 즐거웠던 식사는 무엇이었나요?</item>
+        <item>함께한 사람들과 있었던 일 중 오래 기억하고 싶은 장면이 있나요?</item>
+        <item>예상과 달랐거나 새롭게 알게 된 것이 있었나요?</item>
+        <item>이 여행을 한 장면으로 남긴다면 어떤 장면인가요?</item>
+    </string-array>
+    <string name="retro_back">뒤로가기</string>
+    <string name="retro_explore">둘러보기</string>
+    <string name="retro_banner_title">회고를 기다리는 여행이 있어요</string>
+    <string name="retro_banner_body">%1$s · 질문 5개에 답하고 사진을 고르면 회고록이 완성돼요</string>
+    <string name="retro_banner_more">외 %1$d개 여행</string>
+    <string name="retro_start">회고 시작하기</string>
+    <string name="retro_continue">이어서 쓰기</string>
+    <string name="retro_empty">아직 만든 회고록이 없어요.
+여행이 끝나면 여기에서 회고를 시작할 수 있어요.</string>
+    <string name="retro_card_meta">%1$s · %2$d명</string>
+    <string name="retro_card_counts">질문 %1$d개 · 사진 %2$d장</string>
+    <string name="retro_retry">다시 시도</string>
+    <string name="retro_progress">%1$d / %2$d</string>
+    <string name="retro_pick_photo">이 질문에 어울리는 사진 고르기</string>
+    <string name="retro_change_photo">사진 바꾸기</string>
+    <string name="retro_answer_hint">답변을 적어 주세요 (선택)</string>
+    <string name="retro_prev">이전</string>
+    <string name="retro_next">다음</string>
+    <string name="retro_finish">회고록 만들기</string>
+    <string name="retro_update">수정 완료</string>
+    <string name="retro_saving">저장 중…</string>
+    <string name="retro_no_photos">이 여행에 고를 수 있는 사진이 없어요.
+사진을 공유한 뒤 회고를 만들어 주세요.</string>
+    <string name="retro_missing_photo">%1$d번 질문의 사진을 골라 주세요</string>
+    <string name="retro_picker_title">사진 고르기</string>
+    <string name="retro_summary_photos">사진</string>
+    <string name="retro_summary_places">장소</string>
+    <string name="retro_summary_days">여행 일수</string>
+    <string name="retro_with">함께한 사람 · %1$s</string>
+    <string name="retro_chapter_label">CHAPTER %1$d</string>
+    <string name="retro_no_answer">답변을 남기지 않았어요</string>
+    <string name="retro_photo_unavailable">사진을 볼 수 없어요 (삭제되었거나 비공개로 바뀌었어요)</string>
+    <string name="retro_public_label">둘러보기에 공개</string>
+    <string name="retro_public_note">공개 기능은 서버 준비 후 사용할 수 있어요. 지금은 나만 볼 수 있어요.</string>
+    <string name="retro_share">회고록 공유</string>
+    <string name="retro_edit">수정</string>
+    <string name="retro_photo_reset">고른 사진 중 지금은 쓸 수 없는 사진이 있어 선택을 풀었어요</string>
+    <string name="retro_share_chooser">회고록 공유하기</string>
 </resources>

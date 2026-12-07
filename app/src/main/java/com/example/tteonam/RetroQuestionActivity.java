@@ -1,24 +1,415 @@
 package com.example.tteonam;
 
+import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
 
-import com.example.tteonam.auth.AuthenticatedActivity;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.tteonam.auth.AuthenticatedActivity;
+import com.example.tteonam.data.BackendErrors;
+import com.example.tteonam.data.RetroDraft;
+import com.example.tteonam.data.RetroDraftStore;
+import com.example.tteonam.data.RetroRepository;
+import com.example.tteonam.util.TnLog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.TextInputEditText;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+// 10 회고 질문. 질문 5개를 하나씩 보여 주고, 질문마다 사진 1장과 답변(최대 300자)을 받는다.
+//   들어오는 곳: 12 회고록 모음의 '회고 시작하기' (EXTRA_TRIP_ID)
+//              11 회고록 보기의 '수정' (EXTRA_TRIP_ID + EXTRA_RETRO_ID)
+//   마지막 질문에서 '회고록 만들기' → 저장 → 11 회고록 보기
+// 작성 중인 내용은 바뀔 때마다 기기에 저장해 화면 회전·앱 종료 뒤에도 이어서 쓴다.
 public class RetroQuestionActivity extends AuthenticatedActivity {
+
+    public static final String EXTRA_TRIP_ID = "tripId";
+    public static final String EXTRA_RETRO_ID = "retroId";
+
+    private RetroRepository repository;
+    private RetroDraftStore draftStore;
+    private String tripId;
+    @Nullable private String editRetroId;
+
+    private String[] questions;
+    private RetroDraft draft;
+    private String tripName = "";
+    private final List<RetroRepository.RetroPhoto> photos = new ArrayList<>();
+    private final Map<String, RetroRepository.RetroPhoto> photoById = new HashMap<>();
+    private boolean saving;
+    private boolean binding;   // 화면에 값을 채우는 중에는 입력 감시를 무시한다
+
+    private View loading;
+    private View content;
+    private View navBar;
+    private View errorSection;
+    private TextView errorText;
+    private View retryButton;
+    private TextView tripNameText;
+    private TextView progressText;
+    private LinearProgressIndicator progressBar;
+    private TextView questionLabel;
+    private TextView questionText;
+    private ImageView photoPreview;
+    private View photoHint;
+    private View changePhotoButton;
+    private TextInputEditText answerInput;
+    private Button prevButton;
+    private Button nextButton;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (isRedirectingToLogin()) return;
 
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_retro_question);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
+
+        tripId = getIntent().getStringExtra(EXTRA_TRIP_ID);
+        editRetroId = getIntent().getStringExtra(EXTRA_RETRO_ID);
+        repository = new RetroRepository(this);
+        String uid = repository.currentUid();
+        if (tripId == null || uid == null) {
+            finish();
+            return;
+        }
+        draftStore = repository.draftStore(uid);
+        questions = getResources().getStringArray(R.array.retro_questions);
+
+        bindViews();
+        load();
+    }
+
+    private void bindViews() {
+        loading = findViewById(R.id.loading);
+        content = findViewById(R.id.content);
+        navBar = findViewById(R.id.nav_bar);
+        errorSection = findViewById(R.id.error_section);
+        errorText = findViewById(R.id.error_text);
+        retryButton = findViewById(R.id.btn_retry);
+        tripNameText = findViewById(R.id.trip_name);
+        progressText = findViewById(R.id.progress_text);
+        progressBar = findViewById(R.id.progress_bar);
+        questionLabel = findViewById(R.id.question_label);
+        questionText = findViewById(R.id.question_text);
+        photoPreview = findViewById(R.id.photo_preview);
+        photoHint = findViewById(R.id.photo_hint);
+        changePhotoButton = findViewById(R.id.btn_change_photo);
+        answerInput = findViewById(R.id.answer_input);
+        prevButton = findViewById(R.id.btn_prev);
+        nextButton = findViewById(R.id.btn_next);
+
+        progressBar.setMax(RetroDraft.QUESTION_COUNT);
+        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
+        retryButton.setOnClickListener(v -> load());
+        findViewById(R.id.photo_frame).setOnClickListener(v -> showPhotoPicker());
+        changePhotoButton.setOnClickListener(v -> showPhotoPicker());
+        prevButton.setOnClickListener(v -> move(-1));
+        nextButton.setOnClickListener(v -> {
+            if (draft == null || saving) return;
+            if (draft.currentIndex == RetroDraft.QUESTION_COUNT - 1) submit();
+            else move(1);
+        });
+        answerInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (binding || draft == null) return;
+                draft.setAnswer(draft.currentIndex, s.toString());
+                persist();
+            }
+        });
+    }
+
+    private void load() {
+        showState(loading);
+        // Activity 범위 리스너는 onStop에서 떨어져 백그라운드에서 끝난 결과를 놓치므로 쓰지 않는다.
+        repository.loadWritingContext(tripId, editRetroId).addOnCompleteListener(task -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!task.isSuccessful()) {
+                TnLog.w(TnLog.RETRO, "회고 작성 준비 실패", task.getException());
+                showError(BackendErrors.message(task.getException()), true);
+                return;
+            }
+            RetroRepository.WritingContext context = task.getResult();
+            tripName = context.trip.name;
+            tripNameText.setText(tripName.isEmpty() ? getString(R.string.title_retro_question) : tripName);
+            photos.clear();
+            photoById.clear();
+            photos.addAll(context.photos);
+            for (RetroRepository.RetroPhoto photo : photos) photoById.put(photo.photoId, photo);
+
+            draft = chooseDraft(context.serverDraft);
+            if (editRetroId == null) dropUnavailablePhotos();
+            if (photos.isEmpty() && editRetroId == null) {
+                showError(getString(R.string.retro_no_photos), false);
+                return;
+            }
+            showState(content);
+            renderQuestion();
+        });
+    }
+
+    // 기기에 이어 쓰던 초안이 있으면 그것을, 수정이면 서버 내용을, 아니면 새 초안을 쓴다.
+    @NonNull
+    private RetroDraft chooseDraft(@Nullable RetroDraft serverDraft) {
+        RetroDraft local = draftStore.load(tripId, editRetroId);
+        if (editRetroId != null) {
+            if (local != null && editRetroId.equals(local.retroId)) return local;
+            if (serverDraft != null) return serverDraft;
+        }
+        if (local != null) return local;
+        RetroDraft fresh = RetroDraft.newDraft();
+        draftStore.save(tripId, editRetroId, fresh);
+        return fresh;
+    }
+
+    // 새 회고를 이어 쓸 때, 그사이 삭제되거나 나만 보기로 바뀐 사진은 규칙이 저장을 거부하므로 선택을 푼다.
+    // (수정 모드에서는 이미 저장된 사진 ID를 그대로 두면 규칙이 다시 검사하지 않아 그대로 둔다.)
+    private void dropUnavailablePhotos() {
+        boolean changed = false;
+        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+            String photoId = draft.photoId(i);
+            if (photoId != null && !photoById.containsKey(photoId)) {
+                draft.setPhotoId(i, null);
+                changed = true;
+            }
+        }
+        if (changed) {
+            persist();
+            Toast.makeText(this, R.string.retro_photo_reset, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void renderQuestion() {
+        int index = draft.currentIndex;
+        binding = true;
+        progressText.setText(getString(R.string.retro_progress, index + 1, RetroDraft.QUESTION_COUNT));
+        progressBar.setProgressCompat(index + 1, true);
+        questionLabel.setText("Q" + (index + 1));
+        questionText.setText(questions[index]);
+        answerInput.setText(draft.answer(index));
+        answerInput.setSelection(answerInput.length());
+        binding = false;
+
+        bindSelectedPhoto();
+        prevButton.setEnabled(index > 0 && !saving);
+        boolean last = index == RetroDraft.QUESTION_COUNT - 1;
+        nextButton.setEnabled(!saving);
+        nextButton.setText(saving ? R.string.retro_saving
+                : !last ? R.string.retro_next
+                : editRetroId != null ? R.string.retro_update : R.string.retro_finish);
+    }
+
+    private void bindSelectedPhoto() {
+        String photoId = draft.photoId(draft.currentIndex);
+        RetroRepository.RetroPhoto photo = photoId == null ? null : photoById.get(photoId);
+        photoPreview.setImageDrawable(null);
+        photoPreview.setTag(null);
+        boolean selected = photoId != null;
+        photoHint.setVisibility(selected ? View.GONE : View.VISIBLE);
+        changePhotoButton.setVisibility(selected ? View.VISIBLE : View.GONE);
+        if (photo == null) {
+            // 수정 중인데 지금은 목록에 없는 사진(비공개로 바뀌었거나 삭제됨). 그대로 두면 저장은 된다.
+            if (selected) photoPreview.setImageResource(R.drawable.ic_photo_empty);
+            return;
+        }
+        loadInto(photoPreview, photo.thumbnailPath);
+    }
+
+    private void move(int delta) {
+        if (draft == null || saving) return;
+        int next = draft.currentIndex + delta;
+        if (next < 0 || next >= RetroDraft.QUESTION_COUNT) return;
+        draft.currentIndex = next;
+        persist();
+        renderQuestion();
+    }
+
+    private void submit() {
+        int missing = draft.firstMissingPhoto();
+        if (missing >= 0) {
+            Toast.makeText(this, getString(R.string.retro_missing_photo, missing + 1),
+                    Toast.LENGTH_SHORT).show();
+            draft.currentIndex = missing;
+            persist();
+            renderQuestion();
+            return;
+        }
+        saving = true;
+        renderQuestion();
+        // 저장 중 앱을 내려도 결과를 받아 초안 정리·화면 이동을 마치도록 Activity 범위 리스너를 쓰지 않는다.
+        repository.save(tripId, tripName, draft).addOnCompleteListener(task -> {
+            saving = false;
+            if (isFinishing() || isDestroyed()) return;
+            if (!task.isSuccessful()) {
+                TnLog.w(TnLog.RETRO, "회고 저장 실패", task.getException());
+                persist();   // created 값이 바뀌었을 수 있다
+                renderQuestion();
+                Toast.makeText(this, BackendErrors.message(task.getException()),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            String retroId = task.getResult();
+            draftStore.clear(tripId, editRetroId);
+            draft = null;   // onPause에서 지운 초안을 다시 저장하지 않도록
+            TnLog.i(TnLog.SCREEN, "RetroQuestionActivity → RetroViewActivity");
+            if (editRetroId == null) {
+                Intent intent = new Intent(this, RetroViewActivity.class);
+                intent.putExtra(RetroViewActivity.EXTRA_TRIP_ID, tripId);
+                intent.putExtra(RetroViewActivity.EXTRA_RETRO_ID, retroId);
+                startActivity(intent);
+            }
+            // 수정이면 열려 있던 11 회고록 보기로 돌아가 새로 읽는다.
+            finish();
+        });
+    }
+
+    private void persist() {
+        if (draft != null) draftStore.save(tripId, editRetroId, draft);
+    }
+
+    @Override
+    protected void onPause() {
+        persist();
+        super.onPause();
+    }
+
+    // ───────────────────────── 사진 고르기 ─────────────────────────
+
+    private void showPhotoPicker() {
+        if (draft == null || saving) return;
+        if (photos.isEmpty()) {
+            Toast.makeText(this, R.string.retro_no_photos, Toast.LENGTH_LONG).show();
+            return;
+        }
+        GridView grid = new GridView(this);
+        grid.setNumColumns(3);
+        int pad = Math.round(getResources().getDisplayMetrics().density * 12);
+        grid.setPadding(pad, pad, pad, pad);
+        String current = draft.photoId(draft.currentIndex);
+        PhotoAdapter adapter = new PhotoAdapter(current);
+        grid.setAdapter(adapter);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.retro_picker_title)
+                .setView(grid)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        grid.setOnItemClickListener((parent, view, position, id) -> {
+            draft.setPhotoId(draft.currentIndex, photos.get(position).photoId);
+            persist();
+            bindSelectedPhoto();
+            dialog.dismiss();
+        });
+        dialog.show();
+    }
+
+    private final class PhotoAdapter extends BaseAdapter {
+        @Nullable private final String selectedId;
+
+        PhotoAdapter(@Nullable String selectedId) {
+            this.selectedId = selectedId;
+        }
+
+        @Override
+        public int getCount() {
+            return photos.size();
+        }
+
+        @Override
+        public Object getItem(int position) {
+            return photos.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View cell = convertView != null ? convertView
+                    : LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_retro_photo, parent, false);
+            RetroRepository.RetroPhoto photo = photos.get(position);
+            ImageView thumb = cell.findViewById(R.id.photo_thumb);
+            thumb.setContentDescription(photo.placeName.isEmpty() ? null : photo.placeName);
+            cell.findViewById(R.id.photo_selected).setVisibility(
+                    photo.photoId.equals(selectedId) ? View.VISIBLE : View.GONE);
+            loadInto(thumb, photo.thumbnailPath);
+            return cell;
+        }
+    }
+
+    // 재사용되는 ImageView에 다른 사진이 늦게 들어가지 않도록 tag로 확인한다.
+    private void loadInto(@NonNull ImageView view, @NonNull String path) {
+        view.setTag(path);
+        Bitmap cached = RetroRepository.cachedThumbnail(path);
+        if (cached != null) {
+            view.setImageBitmap(cached);
+            return;
+        }
+        view.setImageDrawable(null);
+        if (path.isEmpty()) return;
+        repository.loadThumbnail(path)
+                .addOnSuccessListener(this, bitmap -> {
+                    if (path.equals(view.getTag())) view.setImageBitmap(bitmap);
+                })
+                .addOnFailureListener(this, e ->
+                        TnLog.d(TnLog.RETRO, "썸네일 읽기 실패", e));
+    }
+
+    // ───────────────────────── 화면 상태 ─────────────────────────
+
+    private void showState(@NonNull View target) {
+        loading.setVisibility(target == loading ? View.VISIBLE : View.GONE);
+        content.setVisibility(target == content ? View.VISIBLE : View.GONE);
+        navBar.setVisibility(target == content ? View.VISIBLE : View.GONE);
+        errorSection.setVisibility(target == errorSection ? View.VISIBLE : View.GONE);
+        boolean showProgress = target == content;
+        progressText.setVisibility(showProgress ? View.VISIBLE : View.INVISIBLE);
+        progressBar.setVisibility(showProgress ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void showError(@NonNull String message, boolean retryable) {
+        errorText.setText(message);
+        retryButton.setVisibility(retryable ? View.VISIBLE : View.GONE);
+        showState(errorSection);
     }
 }

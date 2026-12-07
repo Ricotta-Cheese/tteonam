@@ -14,9 +14,20 @@
         android:layout_height="wrap_content"
         android:text="@string/title_stats"
         android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        app:layout_constraintBottom_toBottomOf="parent"
+        android:layout_marginTop="24dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- 목업: 서버 통계(refreshTripStats) 결과를 글자로만 보여 준다. -->
+    <TextView
+        android:id="@+id/stats_summary"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_margin="24dp"
+        android:text="통계 불러오는 중…"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/screen_title" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

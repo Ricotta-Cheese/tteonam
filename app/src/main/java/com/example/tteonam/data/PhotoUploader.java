@@ -54,8 +54,19 @@ public final class PhotoUploader {
 
     // tripId는 처음 업로드할 때만 쓰인다. 이미 다른 여행으로 시작한 사진은 그 여행으로 이어서 올린다.
     // visibility·comment·shareLocation은 문서를 처음 만들 때 확정되며 이후 바꾸지 않는다(서버 계약).
+    // 업로드가 끝난 사진의 서버 위치. 이후 태그·공개 범위·삭제는 이 값으로 PhotoRepository를 부른다.
+    public static final class Uploaded {
+        @NonNull public final String tripId;
+        @NonNull public final String photoId;
+
+        Uploaded(@NonNull String tripId, @NonNull String photoId) {
+            this.tripId = tripId;
+            this.photoId = photoId;
+        }
+    }
+
     @NonNull
-    public Task<String> upload(long localPhotoId, @NonNull String tripId, @NonNull String visibility,
+    public Task<Uploaded> upload(long localPhotoId, @NonNull String tripId, @NonNull String visibility,
                                @Nullable String comment, boolean shareLocation) {
         return Tasks.call(UPLOAD, () -> {
             FirebaseUser user = provider.getAuth().getCurrentUser();
@@ -129,7 +140,7 @@ public final class PhotoUploader {
                 TnLog.w(TnLog.UPLOAD, "임시 사진 삭제 실패: " + photo.path);
             }
             TnLog.i(TnLog.UPLOAD, "업로드 완료: photo=" + photoId);
-            return photoId;
+            return new Uploaded(targetTrip, photoId);
         });
     }
 

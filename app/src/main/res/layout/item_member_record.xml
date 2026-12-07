@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 통계 > 멤버별 기록 수 한 줄: 이름 · 막대(가장 많이 찍은 사람 = 꽉 참) · 사진 수 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp">
+
+    <TextView
+        android:id="@+id/memberName"
+        android:layout_width="64dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/tn_text"
+        android:textSize="13sp"
+        tools:text="지수" />
+
+    <!-- 막대: memberBar의 weight = 사진 수, memberBarRest의 weight = 최댓값 - 사진 수 (자바에서 설정) -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="10dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:background="@color/tn_divider"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/memberBar"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0"
+            android:background="@color/tn_primary"
+            tools:layout_weight="12" />
+
+        <View
+            android:id="@+id/memberBarRest"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            tools:layout_weight="4" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/memberCount"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:textColor="@color/tn_text_secondary"
+        android:textSize="13sp"
+        tools:text="12장" />
+</LinearLayout>

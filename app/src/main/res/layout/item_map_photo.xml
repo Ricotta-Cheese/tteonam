@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사진 지도 > 장소 카드의 썸네일 한 칸 (누르면 사진 상세) -->
+<com.google.android.material.imageview.ShapeableImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/mapPhotoImage"
+    android:layout_width="64dp"
+    android:layout_height="64dp"
+    android:layout_marginEnd="6dp"
+    android:background="@color/tn_divider"
+    android:contentDescription="장소 사진"
+    android:foreground="?attr/selectableItemBackground"
+    android:scaleType="centerCrop"
+    app:shapeAppearanceOverlay="@style/RoundedImage" />

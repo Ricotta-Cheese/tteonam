@@ -62,7 +62,7 @@ public class StatsActivity extends AuthenticatedActivity {
                     }
                 })
                 .addOnFailureListener(e -> {
-                    TnLog.d(TnLog.STATS,e.toString());
+                    TnLog.d(TnLog.STATS,"여행 불러오기 실패", e);
                 });
     }
 

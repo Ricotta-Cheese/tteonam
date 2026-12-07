@@ -1,5 +1,7 @@
 package com.example.tteonam;
 
+import android.app.AlertDialog;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,6 +11,7 @@ import android.widget.Toast;
 
 import com.bumptech.glide.Glide;
 import com.example.tteonam.auth.AuthenticatedActivity;
+import com.example.tteonam.data.AlbumRepository;
 import com.example.tteonam.data.FirebaseProvider;
 import com.example.tteonam.data.JpegEncoder;
 import com.example.tteonam.databinding.ActivityPhotoDetailBinding;
@@ -39,6 +42,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+// TODO: setDeleteButton 실행 위치 조정
+
 // 앨범에서 선택한 기준, 사진(인덱스)에 맞춰서
 public class PhotoDetailActivity extends AuthenticatedActivity {
     public static final String EXTRA_POSITION = "position";
@@ -58,6 +63,10 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
     private final Map<String, String> nameCache = new HashMap<>();   // uid -> 닉네임
 
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("M월 d일 a h:mm", Locale.getDefault());
+
+    private AlbumRepository albumRepository;
+
+    private PhotoPageAdapter photoPageAdapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -90,14 +99,42 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
         int index = getIntent().getIntExtra(EXTRA_POSITION, 0);
         TnLog.d(TnLog.ALBUM, "photo detail: " + photoIds.size() + "장 중 " + index + "번째부터");
 
+        albumRepository = new AlbumRepository(this);
+
         setPager(index);
         setListeners();
+    }
+
+    private void setDeleteButton(String photoId, String userUid){
+        // 테스트 용
+        if(photoId == null || userUid == null || !userUid.equals(uid)){
+            binding.deleteButton.setImageTintList(ColorStateList.valueOf(getResources().getColor(R.color.black)));
+            binding.deleteButton.setEnabled(false);
+        }
+        else{
+            binding.deleteButton.setImageTintList(ColorStateList.valueOf(getResources().getColor(R.color.white)));
+            binding.deleteButton.setEnabled(true);
+            binding.deleteButton.setOnClickListener(v -> {
+                AlbumRepository repository = new AlbumRepository(PhotoDetailActivity.this);
+
+                new AlertDialog.Builder(PhotoDetailActivity.this)
+                        .setTitle("삭제")
+                        .setMessage("이 사진을 삭제하시겠습니까?")
+                        .setPositiveButton("삭제", (dialog, which) -> {
+                            repository.deletePhoto(tripId, photoId);
+                        })
+                        .setNegativeButton("취소", (dialog, which) -> {
+                            dialog.dismiss();
+                        }).create().show();
+            });
+        }
     }
 
     // ───────────────────────── init ─────────────────────────
 
     private void setPager(int index) {
-        binding.photoPager.setAdapter(new PhotoPageAdapter(photoIds));
+        photoPageAdapter = new PhotoPageAdapter(photoIds);
+        binding.photoPager.setAdapter(photoPageAdapter);
         binding.photoPager.setOffscreenPageLimit(1);
         binding.photoPager.setCurrentItem(index, false);
         updatePageIndex(index);
@@ -106,8 +143,23 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
             @Override
             public void onPageSelected(int position) {
                 updatePageIndex(position);
+//                tryExecuteAction(position);
             }
         });
+    }
+
+    private void onServerDataLoaded(int position, String photoId, String userId){
+
+    }
+
+    private void tryExecuteAction(int position){
+
+        String photoId = photoPageAdapter.getViewHolderAt(position).boundId;
+        String userId = photoPageAdapter.getViewHolderAt(position).userId;
+        Toast.makeText(PhotoDetailActivity.this, userId + "\n" + uid, Toast.LENGTH_SHORT).show();
+        if(userId == null || photoId == null) return;
+
+        setDeleteButton(photoId, userId);
     }
 
     private void setListeners() {
@@ -167,6 +219,9 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
         private final ItemPhotoPageBinding page;
 
         private String boundId;
+        private boolean originalShown;
+
+        private String userId;
 
         private boolean like;
         private int likes;
@@ -178,9 +233,8 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
 
         void bind(String photoId) {
             boundId = photoId;
+            originalShown = false;
 
-
-            // 재사용된 칸의 이전 사진·정보 지우기
             Glide.with(PhotoDetailActivity.this).clear(page.photoImage);
             page.photoLoading.setVisibility(View.VISIBLE);
             page.pageMessage.setVisibility(View.GONE);
@@ -215,7 +269,12 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
                             showMessage("아직 올리는 중인 사진이에요");
                             return;
                         }
+
+                        userId = doc.getAuthorId();
                         docCache.put(photoId, doc);
+
+                        setDeleteButton(photoId, userId);
+
                         show(photoId, doc);
                     })
                     .addOnFailureListener(PhotoDetailActivity.this, e -> {
@@ -292,17 +351,18 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
             firebaseStorage.getReference(imagePath).getBytes(JpegEncoder.MAX_IMAGE_BYTES)
                     .addOnSuccessListener(PhotoDetailActivity.this, bytes -> {
                         if (!photoId.equals(boundId)) return;
-
+                        originalShown = true;
                         page.photoLoading.setVisibility(View.GONE);
                         Glide.with(PhotoDetailActivity.this)
                                 .load(bytes)
+                                .placeholder(page.photoImage.getDrawable())   // 바꾸는 동안 썸네일 유지 (깜빡임 방지)
                                 .fitCenter()
                                 .into(page.photoImage);
                     })
                     .addOnFailureListener(PhotoDetailActivity.this, e -> {
                         if (!photoId.equals(boundId)) return;
                         page.photoLoading.setVisibility(View.GONE);
-                        TnLog.d(TnLog.ALBUM, "이미지 받기 실패 " + photoId, e);
+                        TnLog.d(TnLog.ALBUM, "원본 받기 실패: " + photoId, e);
                     });
         }
 
@@ -314,7 +374,7 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
                 return;
             }
             applyAuthor("");
-            fireStore.collection("users").document(uid).get()
+            fireStore.collection("trips").document(tripId).collection("members").document(uid).get()   // 남의 users/{uid}는 규칙상 못 읽음 → 여행 멤버 문서의 닉네임
                     .addOnSuccessListener(PhotoDetailActivity.this, snapshot -> {
                         String name = snapshot.getString("displayName");
                         if (name == null || name.isEmpty()) name = "알 수 없음";   // 탈퇴 등
@@ -343,6 +403,20 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
     private class PhotoPageAdapter extends RecyclerView.Adapter<PhotoPageViewHolder> {
         private final List<String> ids;
 
+        private RecyclerView recyclerView;
+
+        @Override
+        public void onAttachedToRecyclerView(@NonNull RecyclerView recyclerView) {
+            super.onAttachedToRecyclerView(recyclerView);
+            this.recyclerView = recyclerView;
+        }
+
+        @Override
+        public void onDetachedFromRecyclerView(@NonNull RecyclerView recyclerView) {
+            super.onDetachedFromRecyclerView(recyclerView);
+            this.recyclerView = null;
+        }
+
         private PhotoPageAdapter(List<String> ids) {
             this.ids = ids;
         }
@@ -350,6 +424,7 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
         @NonNull
         @Override
         public PhotoPageViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            // ViewPager2의 한 칸은 반드시 match_parent (item_photo_page.xml 맨 바깥)
             return new PhotoPageViewHolder(ItemPhotoPageBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
         }
 
@@ -361,6 +436,24 @@ public class PhotoDetailActivity extends AuthenticatedActivity {
         @Override
         public int getItemCount() {
             return ids.size();
+        }
+
+
+        @Override
+        public void onViewAttachedToWindow(@NonNull PhotoPageViewHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            try{
+                setDeleteButton(holder.boundId, holder.userId);
+            }
+            catch(Exception e){
+                TnLog.d(TnLog.ALBUM, "에러: " , e);
+            }
+        }
+
+        public PhotoPageViewHolder getViewHolderAt(int position){
+            if(recyclerView == null) return null;
+            PhotoPageViewHolder holder = (PhotoPageViewHolder)recyclerView.findViewHolderForAdapterPosition(position);
+            return holder;
         }
     }
 }

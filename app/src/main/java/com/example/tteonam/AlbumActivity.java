@@ -328,13 +328,17 @@ public class AlbumActivity extends AuthenticatedActivity {
         else{
             Intent intent = new Intent(AlbumActivity.this, PhotoDetailActivity.class);
 
+            // 상세에서 넘겨 볼 목록 = 헤더를 뺀 사진만 (화면 순서)
+            // position은 헤더까지 센 칸 번호라 ids와 어긋남 → 누른 사진의 위치를 ids에서 다시 찾음
             ArrayList<String> ids = new ArrayList<>();
+            int detailPosition = 0;
             for (AlbumItem item : albumAdapter.getCurrentList()) {
                 if (item.type != AlbumItem.TYPE_PHOTO) continue;
+                if (item.photo.photoId.equals(photo.photoId)) detailPosition = ids.size();
                 ids.add(item.photo.photoId);
             }
             intent.putStringArrayListExtra(PhotoDetailActivity.EXTRA_LIST, ids);
-            intent.putExtra(PhotoDetailActivity.EXTRA_POSITION, position);
+            intent.putExtra(PhotoDetailActivity.EXTRA_POSITION, detailPosition);
             intent.putExtra(PhotoDetailActivity.EXTRA_TRIP_ID, tripId);
 
             startActivity(intent);

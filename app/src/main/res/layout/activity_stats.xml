@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 09 여행 통계 (StatsActivity) — 요약 숫자 · 시간대별 사진 수 · 장소 순위 · 사진 유형 비율 · 멤버 어워드 바로가기 -->
+<!-- 09 여행 통계 (StatsActivity) — 요약 숫자 · 시간대별 사진 수 · 장소 순위 · 멤버별 기록 수 · 여행 유형 카드(→15) · 멤버 어워드 카드(→16) · 통계 공유 -->
 <!-- 서버 집계(trips/{tripId}/stats)는 아직 없음 → 지금은 앱에서 photos를 읽어 계산하는 방향 -->
 <!-- 그룹 통계이므로 비공개(private) 사진은 빼고 계산 (서버 계약) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -42,6 +42,19 @@
                 android:text="여행 통계"
                 android:textAppearance="@style/TextAppearance.Tteonam.Title"
                 android:textColor="@color/tn_ink" />
+
+            <!-- 통계 화면 공유 (화면을 이미지로 만들어 공유) -->
+            <ImageButton
+                android:id="@+id/shareButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="통계 공유"
+                android:padding="12dp"
+                android:src="@drawable/ic_share"
+                app:tint="@color/tn_ink" />
         </RelativeLayout>
 
         <ScrollView
@@ -49,9 +62,12 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
+            <!-- statsContent: 공유할 때 이 영역을 이미지로 만듦 -->
             <LinearLayout
+                android:id="@+id/statsContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@color/tn_background"
                 android:orientation="vertical"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -273,9 +289,7 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- ───── 사진 유형 비율 ───── -->
-                <!-- 지금 서버 사진 문서의 scene(landscape/food/people/city) 기준. AI 태그 상위 분류로 바꾸면 칸 이름만 바꾸기 -->
-                <!-- 막대는 칸마다 layout_weight = 비율(%)로 표현 (자바에서 LayoutParams.weight 변경) -->
+                <!-- ───── 멤버별 기록 수 (item_member_record.xml) ───── -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -285,169 +299,89 @@
                     android:padding="14dp">
 
                     <TextView
-                        android:id="@+id/typeTitleText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="사진 유형"
+                        android:text="멤버별 기록 수"
                         android:textColor="@color/tn_ink"
                         android:textSize="15sp"
-                        android:textStyle="bold"
-                        tools:text="사진 유형 · 자연 여행형" />
+                        android:textStyle="bold" />
 
-                    <LinearLayout
-                        android:id="@+id/typeBar"
-                        android:layout_width="match_parent"
-                        android:layout_height="14dp"
-                        android:layout_marginTop="12dp"
-                        android:background="@color/tn_divider"
-                        android:orientation="horizontal">
-
-                        <View
-                            android:id="@+id/segLandscape"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="0"
-                            android:background="#4E8A6A"
-                            tools:layout_weight="39" />
-
-                        <View
-                            android:id="@+id/segFood"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="0"
-                            android:background="@color/tn_primary"
-                            tools:layout_weight="32" />
-
-                        <View
-                            android:id="@+id/segCity"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="0"
-                            android:background="#3E7CB1"
-                            tools:layout_weight="15" />
-
-                        <View
-                            android:id="@+id/segPeople"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="0"
-                            android:background="#B9A88F"
-                            tools:layout_weight="14" />
-                    </LinearLayout>
-
-                    <!-- 범례 2 × 2 -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="10dp"
-                                android:layout_height="10dp"
-                                android:background="@drawable/bg_avatar_circle"
-                                android:backgroundTint="#4E8A6A" />
-
-                            <TextView
-                                android:id="@+id/legendLandscapeText"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="자연 0%"
-                                android:textColor="@color/tn_text"
-                                android:textSize="13sp"
-                                tools:text="자연 39%" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="10dp"
-                                android:layout_height="10dp"
-                                android:background="@drawable/bg_avatar_circle"
-                                android:backgroundTint="@color/tn_primary" />
-
-                            <TextView
-                                android:id="@+id/legendFoodText"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="음식 0%"
-                                android:textColor="@color/tn_text"
-                                android:textSize="13sp"
-                                tools:text="음식 32%" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/memberRecordList"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="10dp"
-                                android:layout_height="10dp"
-                                android:background="@drawable/bg_avatar_circle"
-                                android:backgroundTint="#3E7CB1" />
-
-                            <TextView
-                                android:id="@+id/legendCityText"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="도시 0%"
-                                android:textColor="@color/tn_text"
-                                android:textSize="13sp"
-                                tools:text="도시 15%" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="10dp"
-                                android:layout_height="10dp"
-                                android:background="@drawable/bg_avatar_circle"
-                                android:backgroundTint="#B9A88F" />
-
-                            <TextView
-                                android:id="@+id/legendPeopleText"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:text="사람 0%"
-                                android:textColor="@color/tn_text"
-                                android:textSize="13sp"
-                                tools:text="사람 14%" />
-                        </LinearLayout>
-                    </LinearLayout>
+                        android:nestedScrollingEnabled="false"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                        tools:itemCount="4"
+                        tools:listitem="@layout/item_member_record" />
                 </LinearLayout>
 
-                <!-- ───── 멤버 어워드 바로가기 → AwardActivity ───── -->
+                <!-- ───── 여행 유형 카드 → TravelTypeActivity(15) ───── -->
+                <!-- 서버 AI 태그(tags/current)를 상위 분류로 묶은 비율로 판정. 자세한 비율·리듬·멤버별 유형은 15번 화면 -->
+                <LinearLayout
+                    android:id="@+id/travelTypeCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_place"
+                        app:tint="@color/tn_primary" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="우리의 여행 유형"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/travelTypeName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="분석 중"
+                            android:textColor="@color/tn_ink"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            tools:text="자연 여행형" />
+
+                        <TextView
+                            android:id="@+id/travelTypeDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/tn_text_secondary"
+                            android:textSize="12sp"
+                            tools:text="풍경 사진이 39%로 가장 많아요" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="보기 ›"
+                        android:textColor="@color/tn_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ───── 멤버 어워드 카드 → AwardActivity(16) ───── -->
                 <LinearLayout
                     android:id="@+id/awardCard"
                     android:layout_width="match_parent"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 회고록 표지 사진 위 글자가 잘 보이도록 아래쪽을 어둡게 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="#B31F2B27"
+        android:startColor="#001F2B27" />
+</shape>

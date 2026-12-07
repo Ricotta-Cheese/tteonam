@@ -55,6 +55,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Google Maps API 키: local.properties에 MAPS_API_KEY=... (개인 키, 커밋하지 않음) → 매니페스트 ${MAPS_API_KEY}
+        manifestPlaceholders["MAPS_API_KEY"] = localProps.getProperty("MAPS_API_KEY", "")
+
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(firebaseCloud["projectId"]))
         buildConfigField("String", "FIREBASE_APP_ID", quoted(firebaseCloud["appId"]))
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseCloud["apiKey"]))
@@ -129,6 +132,16 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
+
+    // fragment, recyclerview 옆으로 넘기기(PhotoDetailActivity)
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // 사진 확대 축소(PhotoDetailActivity)
+    implementation("io.getstream:photoview:1.0.2")
+    implementation("io.getstream:photoview-dialog:1.0.2")
+
+    // 사진 지도(PhotoMapActivity)
+    implementation("com.google.android.gms:play-services-maps:20.1.0")
 // [병합 전] //    camerax
 // [병합 전]     var camerax_version = "1.7.0-rc01"
 // [병합 전]     implementation("androidx.camera:camera-core:${camerax_version}")

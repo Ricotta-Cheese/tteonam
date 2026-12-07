@@ -33,6 +33,8 @@ public final class TnLog {
     public static final String GROUP = "Group";
     public static final String JOIN = "Join";
     public static final String IMAGE = "Image";
+    public static final String ALBUM = "Album";
+    public static final String STATS = "Stats";
     public static final String RETRO = "Retro";
 
     // Android 7 이하는 태그 23자 제한이 있다.

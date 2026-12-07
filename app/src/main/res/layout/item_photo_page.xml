@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사진 상세의 한 페이지 (PhotoDetailActivity의 ViewPager2 한 칸) -->
+<!-- 사진 · 작성자 · 시간 · 좋아요/댓글 버튼 · 장소 · 코멘트 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- 사진: 세로·가로 사진 모두 잘리지 않게 (PhotoView 기본이 fitCenter), 남는 부분은 어두운 바탕 -->
+        <!-- PhotoView: 두 손가락 확대·축소, 두 번 탭 확대. 확대 중 끌면 사진 이동, 사진 끝에 닿으면 옆 사진으로 넘어감 -->
+        <!-- scaleType은 PhotoView가 직접 관리하므로 지정하지 않음 -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="420dp"
+            android:background="@color/tn_ink">
+
+            <io.getstream.photoview.PhotoView
+                android:id="@+id/photoImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="사진" />
+
+            <ProgressBar
+                android:id="@+id/photoLoading"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:indeterminateTint="@color/tn_on_ink" />
+        </FrameLayout>
+
+        <!-- 삭제됐거나 볼 수 없는 사진일 때만 보임 -->
+        <TextView
+            android:id="@+id/pageMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="24dp"
+            android:textAppearance="@style/TextAppearance.Tteonam.Caption"
+            android:visibility="gone"
+            tools:text="삭제된 사진이에요" />
+
+        <LinearLayout
+            android:id="@+id/infoLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:visibility="invisible"
+            tools:visibility="visible">
+
+            <!-- 작성자 · 시간 · 좋아요 · 댓글 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- 프로필 사진 대신 닉네임 첫 글자 -->
+                <TextView
+                    android:id="@+id/authorAvatar"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_avatar_circle"
+                    android:gravity="center"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:text="지" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/authorName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        tools:text="지수" />
+
+                    <TextView
+                        android:id="@+id/capturedAtText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/tn_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="10월 2일 오후 2:14" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/likeButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="0"
+                    android:textColor="@color/tn_text"
+                    app:icon="@drawable/ic_favorite_border"
+                    app:iconPadding="4dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/tn_primary" />
+
+                <!-- 누르면 댓글 목록 (BottomSheetDialog) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/commentButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="댓글"
+                    android:textColor="@color/tn_text"
+                    app:icon="@drawable/ic_chat_bubble"
+                    app:iconPadding="4dp"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/tn_text" />
+            </LinearLayout>
+
+            <!-- 위치를 공유하지 않은 사진이면 숨김 -->
+            <TextView
+                android:id="@+id/placeText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:drawableStart="@drawable/ic_place"
+                android:drawablePadding="4dp"
+                android:drawableTint="@color/tn_primary"
+                android:gravity="center_vertical"
+                android:textColor="@color/tn_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                tools:text="함덕해수욕장" />
+
+            <!-- 사진을 올린 사람의 코멘트 (없으면 숨김) -->
+            <TextView
+                android:id="@+id/commentText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingMultiplier="1.3"
+                android:textColor="@color/tn_ink"
+                android:textSize="14sp"
+                tools:text="바다색이 진짜 예술. 다음엔 수영복 챙겨 오자" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

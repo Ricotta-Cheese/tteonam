@@ -1,21 +1,213 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 06 사진 지도 (PhotoMapActivity) — 가장 최근 여행의 사진을 찍은 위치에 썸네일 마커 -->
+<!-- 지도 위에 상단 바·필터·내 위치 버튼·장소 카드를 겹치므로 FrameLayout -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/tn_background"
     tools:context=".PhotoMapActivity">
 
+    <!-- Google Maps SDK (API 키는 local.properties의 MAPS_API_KEY → 매니페스트) -->
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/map"
+        android:name="com.google.android.gms.maps.SupportMapFragment"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- ───── 상단: 여행 이름 + 일차 필터 + 멤버 필터 ───── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_card"
+            android:elevation="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="14dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="뒤로"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/tn_ink" />
+
+            <TextView
+                android:id="@+id/titleText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="사진 지도"
+                android:textColor="@color/tn_ink"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="제주도 여행 · 사진 28장" />
+        </LinearLayout>
+
+        <!-- 일차 필터: 전체 / 1일차 / 2일차 ... (여행 기간만큼 자바에서 칩 추가, item_filter_chip.xml) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/dayChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
+
+        <!-- 멤버 필터: 모두 / 그룹원 이름 (그룹 인원만큼 자바에서 칩 추가) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/memberChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- 위치가 기록된 사진이 없을 때 -->
     <TextView
-        android:id="@+id/screen_title"
+        android:id="@+id/emptyText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/title_photo_map"
-        android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:layout_gravity="center"
+        android:background="@drawable/bg_card"
+        android:elevation="2dp"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp"
+        android:text="위치가 기록된 사진이 없어요"
+        android:textAppearance="@style/TextAppearance.Tteonam.Caption"
+        android:visibility="gone" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <ProgressBar
+        android:id="@+id/loading"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/tn_primary" />
+
+    <!-- ───── 하단: 내 위치 버튼 + 장소 카드 (카드가 뜨면 버튼이 카드 위로 올라감) ───── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="16dp">
+
+        <ImageButton
+            android:id="@+id/myLocationButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="end"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_circle_surface"
+            android:contentDescription="내 위치"
+            android:elevation="2dp"
+            android:padding="10dp"
+            android:src="@drawable/ic_my_location"
+            app:tint="@color/tn_ink" />
+
+        <!-- 마커를 누르면 나타나는 장소 카드 (지도 빈 곳을 누르면 닫힘) -->
+        <LinearLayout
+            android:id="@+id/placeCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:elevation="3dp"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/placeNameText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        tools:text="함덕해수욕장" />
+
+                    <!-- 날짜 · 사진 수 · 찍은 사람 -->
+                    <TextView
+                        android:id="@+id/placeMetaText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/tn_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="10월 2일 · 사진 6장 · 지수, 민호" />
+                </LinearLayout>
+
+                <!-- 이 장소 사진을 사진 상세에서 넘겨 보기 -->
+                <TextView
+                    android:id="@+id/seeAllText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:padding="4dp"
+                    android:text="모두 보기 ›"
+                    android:textColor="@color/tn_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- 썸네일 가로 목록 (item_map_photo.xml) -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/placePhotoList"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal"
+                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                tools:listitem="@layout/item_map_photo" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

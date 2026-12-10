@@ -29,6 +29,7 @@ import com.example.tteonam.data.RetroDraft;
 import com.example.tteonam.data.RetroDraftStore;
 import com.example.tteonam.data.RetroRepository;
 import com.example.tteonam.util.TnLog;
+import com.google.android.gms.tasks.Task;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.TextInputEditText;
@@ -38,7 +39,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// 10 회고 질문. 질문 5개를 하나씩 보여 주고, 질문마다 사진 1장과 답변(최대 300자)을 받는다.
+// 10 회고 질문. 질문(AI 질문 3~5개 또는 기본 질문 5개)을 하나씩 보여 주고, 질문마다 사진 1장과 답변(최대 300자)을 받는다.
+//   새 회고를 시작하면 'AI 질문 만들기'와 '기본 질문 쓰기' 중 고른다. AI 질문은 한 번만 만들어 초안에 보관한다
+//   (generateRetrospectiveQuestions는 실패해도 하루 사용 횟수에 포함되므로 다시 부르지 않는다).
 //   들어오는 곳: 12 회고록 모음의 '회고 시작하기' (EXTRA_TRIP_ID)
 //              11 회고록 보기의 '수정' (EXTRA_TRIP_ID + EXTRA_RETRO_ID)
 //   마지막 질문에서 '회고록 만들기' → 저장 → 11 회고록 보기
@@ -53,15 +56,23 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     private String tripId;
     @Nullable private String editRetroId;
 
-    private String[] questions;
+    private String[] fixedQuestions;
     private RetroDraft draft;
+    private boolean askingSource;   // 질문 고르기 대화상자가 떠 있는지
     private String tripName = "";
     private final List<RetroRepository.RetroPhoto> photos = new ArrayList<>();
     private final Map<String, RetroRepository.RetroPhoto> photoById = new HashMap<>();
     private boolean saving;
     private boolean binding;   // 화면에 값을 채우는 중에는 입력 감시를 무시한다
 
+    // AI 질문 생성은 화면 회전·재진입에도 한 번만 진행한다.
+    @Nullable private static Task<List<RetroRepository.AiQuestion>> generating;
+    @Nullable private static String generatingTripId;
+
     private View loading;
+    private TextView loadingText;
+    private TextView optionsLabel;
+    private ViewGroup optionsBox;
     private View content;
     private View navBar;
     private View errorSection;
@@ -102,7 +113,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
             return;
         }
         draftStore = repository.draftStore(uid);
-        questions = getResources().getStringArray(R.array.retro_questions);
+        fixedQuestions = repository.fixedQuestions();
 
         bindViews();
         load();
@@ -110,6 +121,9 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
     private void bindViews() {
         loading = findViewById(R.id.loading);
+        loadingText = findViewById(R.id.loading_text);
+        optionsLabel = findViewById(R.id.options_label);
+        optionsBox = findViewById(R.id.answer_options);
         content = findViewById(R.id.content);
         navBar = findViewById(R.id.nav_bar);
         errorSection = findViewById(R.id.error_section);
@@ -127,7 +141,6 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
         prevButton = findViewById(R.id.btn_prev);
         nextButton = findViewById(R.id.btn_next);
 
-        progressBar.setMax(RetroDraft.QUESTION_COUNT);
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
         retryButton.setOnClickListener(v -> load());
         findViewById(R.id.photo_frame).setOnClickListener(v -> showPhotoPicker());
@@ -135,7 +148,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
         prevButton.setOnClickListener(v -> move(-1));
         nextButton.setOnClickListener(v -> {
             if (draft == null || saving) return;
-            if (draft.currentIndex == RetroDraft.QUESTION_COUNT - 1) submit();
+            if (draft.currentIndex == draft.size() - 1) submit();
             else move(1);
         });
         answerInput.addTextChangedListener(new TextWatcher() {
@@ -157,6 +170,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     }
 
     private void load() {
+        loadingText.setVisibility(View.GONE);
         showState(loading);
         // Activity 범위 리스너는 onStop에서 떨어져 백그라운드에서 끝난 결과를 놓치므로 쓰지 않는다.
         repository.loadWritingContext(tripId, editRetroId).addOnCompleteListener(task -> {
@@ -184,38 +198,146 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
             photos.addAll(context.photos);
             for (RetroRepository.RetroPhoto photo : photos) photoById.put(photo.photoId, photo);
 
-            draft = chooseDraft(context.serverDraft);
-            if (editRetroId == null) dropUnavailablePhotos();
             if (photos.isEmpty() && editRetroId == null) {
                 showError(getString(R.string.retro_no_photos), false);
                 return;
             }
-            showState(content);
-            renderQuestion();
+            draft = chooseDraft(context.serverDraft);
+            if (draft == null) {
+                // 새 회고: AI 질문을 만드는 중이면 그 결과를 기다리고, 아니면 질문 방식을 고른다.
+                if (generating != null && tripId.equals(generatingTripId)) awaitQuestions(generating);
+                else askQuestionSource();
+                return;
+            }
+            showContent();
         });
     }
 
-    // 기기에 이어 쓰던 초안이 있으면 그것을, 수정이면 서버 내용을, 아니면 새 초안을 쓴다.
+    private void showContent() {
+        if (editRetroId == null) dropUnavailablePhotos();
+        showState(content);
+        renderQuestion();
+    }
+
+    // ───────────────────────── 질문 고르기 (새 회고) ─────────────────────────
+
+    private void askQuestionSource() {
+        if (askingSource) return;
+        askingSource = true;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.retro_source_title)
+                .setMessage(R.string.retro_source_message)
+                .setPositiveButton(R.string.retro_source_ai, (d, w) -> startGenerating())
+                .setNegativeButton(R.string.retro_source_fixed, (d, w) -> useFixedQuestions(null))
+                .setOnCancelListener(d -> finish())
+                .setOnDismissListener(d -> askingSource = false)
+                .show();
+    }
+
+    private void startGenerating() {
+        TnLog.i(TnLog.RETRO, "AI 질문 만들기 요청");
+        if (generating == null || !tripId.equals(generatingTripId)) {
+            generatingTripId = tripId;
+            generating = repository.generateQuestions(tripId);
+        }
+        awaitQuestions(generating);
+    }
+
+    // 결과는 이 화면이 사라져도 초안으로 남긴다(다시 열면 그 초안으로 이어 쓴다).
+    private void awaitQuestions(@NonNull Task<List<RetroRepository.AiQuestion>> task) {
+        loadingText.setText(R.string.retro_generating);
+        loadingText.setVisibility(View.VISIBLE);
+        showState(loading);
+        RetroDraftStore store = draftStore;
+        String trip = tripId;
+        String retroId = newRetroId();
+        Map<String, RetroRepository.RetroPhoto> mine = new HashMap<>(photoById);
+        task.addOnCompleteListener(done -> {
+            if (generating == task) {
+                generating = null;
+                generatingTripId = null;
+            }
+            RetroDraft built = null;
+            String reason = null;
+            if (done.isSuccessful()) {
+                built = buildAiDraft(retroId, done.getResult(), mine);
+                if (built == null) reason = getString(R.string.retro_ai_too_few);
+            } else {
+                TnLog.w(TnLog.RETRO, "AI 질문 만들기 실패", done.getException());
+                reason = BackendErrors.forQuestions(done.getException());
+            }
+            if (built != null && store.load(trip, null, fixedQuestions) == null) {
+                store.save(trip, null, built);
+            }
+            if (isFinishing() || isDestroyed()) return;
+            if (built == null) {
+                useFixedQuestions(reason);
+                return;
+            }
+            RetroDraft saved = store.load(trip, null, fixedQuestions);
+            draft = saved != null ? saved : built;
+            showContent();
+        });
+    }
+
+    // AI 질문 앞의 5개로 초안을 만든다. 3개보다 적으면 null(기본 질문으로 대신한다).
+    // 질문마다 AI가 고른 사진 중 내가 고를 수 있는 첫 사진을 미리 넣어 둔다.
+    @Nullable
+    public static RetroDraft buildAiDraft(@NonNull String retroId, @NonNull List<RetroRepository.AiQuestion> list,
+                                   @NonNull Map<String, RetroRepository.RetroPhoto> selectable) {
+        int n = Math.min(RetroDraft.MAX_QUESTIONS, list.size());
+        if (n < RetroDraft.MIN_QUESTIONS) return null;
+        String[] texts = new String[n];
+        for (int i = 0; i < n; i++) texts[i] = list.get(i).question;
+        RetroDraft built = new RetroDraft(retroId, false, texts);
+        built.aiQuestions = true;
+        for (int i = 0; i < n; i++) {
+            RetroRepository.AiQuestion q = list.get(i);
+            built.setOptions(i, q.options);
+            for (String photoId : q.photoIds) {
+                if (selectable.containsKey(photoId)) {
+                    built.setPhotoId(i, photoId);
+                    break;
+                }
+            }
+        }
+        return built;
+    }
+
+    private void useFixedQuestions(@Nullable String reason) {
+        if (reason != null) {
+            Toast.makeText(this, getString(R.string.retro_generate_fallback, reason), Toast.LENGTH_LONG).show();
+        }
+        draft = new RetroDraft(newRetroId(), false, fixedQuestions);
+        persist();
+        showContent();
+    }
+
+    // 새 회고의 문서 ID는 내 uid로 고정해 여행마다 한 편만 생기게 한다.
     @NonNull
+    private String newRetroId() {
+        String uid = repository.currentUid();
+        return uid != null ? uid : RetroDraft.newRetroId();
+    }
+
+    // 기기에 이어 쓰던 초안이 있으면 그것을, 수정이면 서버 내용을 쓴다.
+    // 새 회고인데 초안이 없으면 null: 질문 방식을 먼저 고른다(고르기 전에는 초안을 저장하지 않는다).
+    @Nullable
     private RetroDraft chooseDraft(@Nullable RetroDraft serverDraft) {
-        RetroDraft local = draftStore.load(tripId, editRetroId);
+        RetroDraft local = draftStore.load(tripId, editRetroId, fixedQuestions);
         if (editRetroId != null) {
             if (local != null && editRetroId.equals(local.retroId)) return local;
             if (serverDraft != null) return serverDraft;
+            return new RetroDraft(editRetroId, true, fixedQuestions);
         }
-        if (local != null) return local;
-        // 새 회고의 문서 ID는 내 uid로 고정해 여행마다 한 편만 생기게 한다.
-        String uid = repository.currentUid();
-        RetroDraft fresh = uid != null ? new RetroDraft(uid, false) : RetroDraft.newDraft();
-        draftStore.save(tripId, editRetroId, fresh);
-        return fresh;
+        return local;
     }
 
     // 새 회고를 이어 쓸 때, 그사이 삭제되거나 나만 보기로 바뀐 사진은 규칙이 저장을 거부하므로 선택을 푼다.
     // (수정 모드에서는 이미 저장된 사진 ID를 그대로 두면 규칙이 다시 검사하지 않아 그대로 둔다.)
     private void dropUnavailablePhotos() {
         boolean changed = false;
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        for (int i = 0; i < draft.size(); i++) {
             String photoId = draft.photoId(i);
             if (photoId != null && !photoById.containsKey(photoId)) {
                 draft.setPhotoId(i, null);
@@ -231,21 +353,51 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     private void renderQuestion() {
         int index = draft.currentIndex;
         binding = true;
-        progressText.setText(getString(R.string.retro_progress, index + 1, RetroDraft.QUESTION_COUNT));
+        progressText.setText(getString(R.string.retro_progress, index + 1, draft.size()));
+        progressBar.setMax(draft.size());
         progressBar.setProgressCompat(index + 1, true);
-        questionLabel.setText("Q" + (index + 1));
-        questionText.setText(questions[index]);
+        questionLabel.setText(draft.aiQuestions ? "Q" + (index + 1) + " · AI 질문" : "Q" + (index + 1));
+        questionText.setText(draft.question(index));
         answerInput.setText(draft.answer(index));
         answerInput.setSelection(answerInput.length());
         binding = false;
+        renderOptions(index);
 
         bindSelectedPhoto();
         prevButton.setEnabled(index > 0 && !saving);
-        boolean last = index == RetroDraft.QUESTION_COUNT - 1;
+        boolean last = index == draft.size() - 1;
         nextButton.setEnabled(!saving);
         nextButton.setText(saving ? R.string.retro_saving
                 : !last ? R.string.retro_next
                 : editRetroId != null ? R.string.retro_update : R.string.retro_finish);
+    }
+
+    // AI 예시 답변: 누르면 답변 칸을 그 문장으로 채운다(그대로 저장하지 않고 고쳐 쓸 수 있다).
+    private void renderOptions(int index) {
+        optionsBox.removeAllViews();
+        List<String> options = draft.options(index);
+        optionsLabel.setVisibility(options.isEmpty() ? View.GONE : View.VISIBLE);
+        float density = getResources().getDisplayMetrics().density;
+        for (String option : options) {
+            TextView chip = new TextView(this);
+            chip.setText(option);
+            chip.setTextSize(14);
+            chip.setTextColor(getColor(R.color.tn_text));
+            chip.setBackgroundResource(R.drawable.bg_chip);
+            int h = Math.round(14 * density), v = Math.round(10 * density);
+            chip.setPadding(h, v, h, v);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(8 * density);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v1 -> {
+                if (saving) return;
+                answerInput.setText(option);
+                answerInput.setSelection(answerInput.length());
+                answerInput.requestFocus();
+            });
+            optionsBox.addView(chip);
+        }
     }
 
     private void bindSelectedPhoto() {
@@ -267,7 +419,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     private void move(int delta) {
         if (draft == null || saving) return;
         int next = draft.currentIndex + delta;
-        if (next < 0 || next >= RetroDraft.QUESTION_COUNT) return;
+        if (next < 0 || next >= draft.size()) return;
         draft.currentIndex = next;
         persist();
         renderQuestion();

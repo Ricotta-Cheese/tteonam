@@ -3,20 +3,27 @@ package com.example.tteonam.data;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 회고 한 편의 작성 상태(10 회고 질문 화면).
 // Firestore 계약: trips/{tripId}/retrospectives/{retroId}
-//   authorId, title(1~80자), chapters{q1..q5: {answer(0~300자), photoId}}, createdAt, updatedAt
-// 질문 문구는 저장하지 않으므로 고정 질문 5개(strings.xml retro_questions)를 순서대로 q1~q5에 대응한다.
-// 규칙(firestore.rules validRetro)이 다섯 챕터 모두에 사진을 요구하므로 사진이 다 골라져야 저장할 수 있다.
+//   authorId, title(1~80자), chapters{q1..qN: {question(1~60자), answer(0~300자), photoId}}, createdAt, updatedAt
+//   N은 3~5(firestore.rules validChapters). 예전 회고는 question이 없고 고정 질문 5개(strings.xml retro_questions)를 쓴다.
+// 질문은 AI 질문(generateRetrospectiveQuestions, 앞의 5개까지) 또는 고정 질문 5개다.
+// 예시 답변(options)은 기기 초안에만 두고 서버에는 저장하지 않는다.
+// 규칙이 모든 챕터에 사진을 요구하므로 사진이 다 골라져야 저장할 수 있다.
 public final class RetroDraft {
 
-    public static final int QUESTION_COUNT = 5;
+    public static final int MIN_QUESTIONS = 3;
+    public static final int MAX_QUESTIONS = 5;
+    public static final int MAX_QUESTION_LENGTH = 60;
     public static final int MAX_ANSWER_LENGTH = 300;
     public static final int MAX_TITLE_LENGTH = 80;
 
@@ -24,24 +31,49 @@ public final class RetroDraft {
     // 서버에 이미 만들어진 회고인지. true면 수정(update), false면 처음 저장(create)한다.
     public boolean created;
     public int currentIndex;
-    @NonNull private final String[] answers = new String[QUESTION_COUNT];
-    @NonNull private final String[] photoIds = new String[QUESTION_COUNT];
+    // AI가 만든 질문이면 true(화면 안내용)
+    public boolean aiQuestions;
+    @NonNull private final String[] questions;
+    @NonNull private final String[] answers;
+    @NonNull private final String[] photoIds;
+    @NonNull private final List<List<String>> options;
 
-    public RetroDraft(@NonNull String retroId, boolean created) {
+    public RetroDraft(@NonNull String retroId, boolean created, @NonNull String[] questions) {
+        if (questions.length < MIN_QUESTIONS || questions.length > MAX_QUESTIONS) {
+            throw new IllegalArgumentException("질문은 3~5개예요");
+        }
         this.retroId = retroId;
         this.created = created;
-        for (int i = 0; i < QUESTION_COUNT; i++) answers[i] = "";
+        int n = questions.length;
+        this.questions = new String[n];
+        this.answers = new String[n];
+        this.photoIds = new String[n];
+        this.options = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            this.questions[i] = clip(questions[i] == null ? "" : questions[i].trim(), MAX_QUESTION_LENGTH);
+            answers[i] = "";
+            options.add(Collections.emptyList());
+        }
     }
 
     @NonNull
-    public static RetroDraft newDraft() {
+    public static String newRetroId() {
         // 규칙의 id(): 영문·숫자·_- 1~128자. 재시도해도 같은 ID를 쓰도록 초안에 함께 보관한다.
-        return new RetroDraft(UUID.randomUUID().toString(), false);
+        return UUID.randomUUID().toString();
     }
 
     @NonNull
     public static String chapterKey(int index) {
         return "q" + (index + 1);
+    }
+
+    public int size() {
+        return questions.length;
+    }
+
+    @NonNull
+    public String question(int index) {
+        return questions[index];
     }
 
     @NonNull
@@ -62,9 +94,23 @@ public final class RetroDraft {
         photoIds[index] = (photoId == null || photoId.isEmpty()) ? null : photoId;
     }
 
+    // AI가 제안한 예시 답변(없으면 빈 목록)
+    @NonNull
+    public List<String> options(int index) {
+        return options.get(index);
+    }
+
+    public void setOptions(int index, @Nullable List<String> values) {
+        List<String> clean = new ArrayList<>();
+        if (values != null) {
+            for (String v : values) if (v != null && !v.trim().isEmpty()) clean.add(v.trim());
+        }
+        options.set(index, Collections.unmodifiableList(clean));
+    }
+
     // 사진이 빠진 첫 질문 번호(0부터). 모두 골랐으면 -1.
     public int firstMissingPhoto() {
-        for (int i = 0; i < QUESTION_COUNT; i++) if (photoIds[i] == null) return i;
+        for (int i = 0; i < photoIds.length; i++) if (photoIds[i] == null) return i;
         return -1;
     }
 
@@ -73,7 +119,7 @@ public final class RetroDraft {
     }
 
     public boolean isEmpty() {
-        for (int i = 0; i < QUESTION_COUNT; i++) {
+        for (int i = 0; i < photoIds.length; i++) {
             if (photoIds[i] != null || !answers[i].trim().isEmpty()) return false;
         }
         return true;
@@ -91,26 +137,43 @@ public final class RetroDraft {
     public Map<String, Object> toChapters() {
         if (!isComplete()) throw new IllegalStateException("모든 질문에 사진이 필요해요");
         Map<String, Object> chapters = new HashMap<>();
-        for (int i = 0; i < QUESTION_COUNT; i++) {
+        for (int i = 0; i < questions.length; i++) {
             Map<String, Object> chapter = new HashMap<>();
             chapter.put("answer", answers[i].trim());
             chapter.put("photoId", photoIds[i]);
+            if (!questions[i].isEmpty()) chapter.put("question", questions[i]);
             chapters.put(chapterKey(i), chapter);
         }
         return chapters;
     }
 
-    // 서버의 chapters 맵을 읽어 채운다. 형식이 다른 값은 비워 둔다.
-    public void fillFromChapters(@Nullable Map<?, ?> chapters) {
-        if (chapters == null) return;
-        for (int i = 0; i < QUESTION_COUNT; i++) {
+    // 서버의 chapters 맵으로 초안을 만든다. q1부터 이어지는 챕터만 읽고(3~5개),
+    // 질문 문구가 없으면 fallbackQuestions[i](고정 질문)를 쓴다. 형식이 다른 값은 비워 둔다.
+    @NonNull
+    public static RetroDraft fromChapters(@NonNull String retroId, boolean created,
+                                          @Nullable Map<?, ?> chapters,
+                                          @NonNull String[] fallbackQuestions) {
+        int n = 0;
+        while (chapters != null && n < MAX_QUESTIONS && chapters.get(chapterKey(n)) instanceof Map) n++;
+        if (n < MIN_QUESTIONS) n = Math.min(MAX_QUESTIONS, fallbackQuestions.length);
+        String[] texts = new String[n];
+        for (int i = 0; i < n; i++) {
+            Object value = chapters == null ? null : chapters.get(chapterKey(i));
+            Object q = value instanceof Map ? ((Map<?, ?>) value).get("question") : null;
+            String stored = q instanceof String ? ((String) q).trim() : "";
+            texts[i] = !stored.isEmpty() ? stored : i < fallbackQuestions.length ? fallbackQuestions[i] : "";
+        }
+        RetroDraft draft = new RetroDraft(retroId, created, texts);
+        if (chapters == null) return draft;
+        for (int i = 0; i < n; i++) {
             Object value = chapters.get(chapterKey(i));
             if (!(value instanceof Map)) continue;
             Object answer = ((Map<?, ?>) value).get("answer");
             Object photoId = ((Map<?, ?>) value).get("photoId");
-            setAnswer(i, answer instanceof String ? (String) answer : "");
-            setPhotoId(i, photoId instanceof String ? (String) photoId : null);
+            draft.setAnswer(i, answer instanceof String ? (String) answer : "");
+            draft.setPhotoId(i, photoId instanceof String ? (String) photoId : null);
         }
+        return draft;
     }
 
     // 회고 제목: 여행 이름을 쓰되 1~80자를 지킨다.

@@ -107,7 +107,7 @@ public class RetroListActivity extends AuthenticatedActivity {
             pendingMore.setText(getString(R.string.retro_banner_more, more));
             String uid = repository.currentUid();
             boolean hasDraft = uid != null
-                    && repository.draftStore(uid).load(first.tripId, null) != null;
+                    && repository.draftStore(uid).load(first.tripId, null, repository.fixedQuestions()) != null;
             ((TextView) startButton).setText(hasDraft ? R.string.retro_continue : R.string.retro_start);
             startButton.setOnClickListener(v -> openQuestion(first.tripId));
         }
@@ -126,7 +126,7 @@ public class RetroListActivity extends AuthenticatedActivity {
             ((TextView) card.findViewById(R.id.card_meta)).setText(
                     getString(R.string.retro_card_meta, period, retro.trip.memberCount));
             ((TextView) card.findViewById(R.id.card_counts)).setText(
-                    getString(R.string.retro_card_counts, RetroDraft.QUESTION_COUNT, retro.photoCount));
+                    getString(R.string.retro_card_counts, retro.questionCount, retro.photoCount));
             bindCover(card.findViewById(R.id.card_cover), retro.coverThumbnailPath);
             card.setOnClickListener(v -> openView(retro.tripId, retro.retroId));
             cards.addView(card);

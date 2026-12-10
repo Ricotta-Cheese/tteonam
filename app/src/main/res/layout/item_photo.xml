@@ -41,4 +41,19 @@
         app:layout_constraintTop_toTopOf="@id/thumbImage"
         app:tint="@color/tn_primary" />
 
+    <!-- 그룹 공유 사진의 좋아요·댓글 수 -->
+    <TextView
+        android:id="@+id/reactionBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="5dp"
+        android:background="@drawable/bg_reaction_badge"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/thumbImage"
+        app:layout_constraintStart_toStartOf="@id/thumbImage" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

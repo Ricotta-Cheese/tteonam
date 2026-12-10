@@ -13,9 +13,11 @@ import java.util.TimeZone;
 
 public class RetroDraftTest {
 
+    private static final String[] FIXED = {"질문1", "질문2", "질문3", "질문4", "질문5"};
+
     private static RetroDraft filled() {
-        RetroDraft draft = new RetroDraft("retro-1", false);
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        RetroDraft draft = new RetroDraft("retro-1", false, FIXED);
+        for (int i = 0; i < draft.size(); i++) {
             draft.setPhotoId(i, i < 3 ? "photoA" : "photo" + i);
             draft.setAnswer(i, "  답변 " + i + "  ");
         }
@@ -24,21 +26,35 @@ public class RetroDraftTest {
 
     @Test
     public void newDraftIdMatchesRuleIdPattern() {
-        String id = RetroDraft.newDraft().retroId;
+        String id = RetroDraft.newRetroId();
         assertTrue(id.matches("^[A-Za-z0-9_-]{1,128}$"));
-        assertFalse(RetroDraft.newDraft().created);
     }
 
     @Test
-    public void chaptersHaveExactlyFiveKeysWithAnswerAndPhoto() {
+    public void chaptersHaveQuestionAnswerAndPhoto() {
         Map<String, Object> chapters = filled().toChapters();
         assertEquals(5, chapters.size());
         for (int i = 1; i <= 5; i++) {
             Map<?, ?> chapter = (Map<?, ?>) chapters.get("q" + i);
-            assertEquals(2, chapter.size());
+            assertEquals(3, chapter.size());
             assertEquals("답변 " + (i - 1), chapter.get("answer"));   // 앞뒤 공백 제거
+            assertEquals("질문" + i, chapter.get("question"));
             assertTrue(chapter.get("photoId") instanceof String);
         }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void questionCountMustFitRules() {
+        new RetroDraft("r", false, new String[]{"a", "b"});
+    }
+
+    @Test
+    public void questionTextIsClippedToSixty() {
+        StringBuilder longQ = new StringBuilder();
+        for (int i = 0; i < 70; i++) longQ.append('가');
+        RetroDraft draft = new RetroDraft("r", false, new String[]{longQ.toString(), "b", "c"});
+        assertEquals(60, draft.question(0).length());
+        assertEquals(3, draft.size());
     }
 
     @Test(expected = IllegalStateException.class)
@@ -50,7 +66,7 @@ public class RetroDraftTest {
 
     @Test
     public void firstMissingPhotoAndDistinctCount() {
-        RetroDraft draft = new RetroDraft("r", false);
+        RetroDraft draft = new RetroDraft("r", false, FIXED);
         assertTrue(draft.isEmpty());
         assertEquals(0, draft.firstMissingPhoto());
         RetroDraft full = filled();
@@ -63,7 +79,7 @@ public class RetroDraftTest {
 
     @Test
     public void answerIsClippedTo300WithoutSplittingEmoji() {
-        RetroDraft draft = new RetroDraft("r", false);
+        RetroDraft draft = new RetroDraft("r", false, FIXED);
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 299; i++) text.append('가');
         text.append("😀");   // 서로게이트 쌍: 300번째·301번째 char
@@ -90,12 +106,50 @@ public class RetroDraftTest {
         q2.put("photoId", "p2");
         chapters.put("q2", q2);
         chapters.put("q3", "잘못된 값");
-        RetroDraft draft = new RetroDraft("r", true);
-        draft.fillFromChapters(chapters);
+        // q1부터 이어지지 않으면 고정 질문 5개로 읽고, 읽을 수 있는 값만 채운다(예전 회고).
+        RetroDraft draft = RetroDraft.fromChapters("r", true, chapters, FIXED);
+        assertEquals(5, draft.size());
         assertEquals("바다", draft.answer(1));
         assertEquals("p2", draft.photoId(1));
+        assertEquals("질문2", draft.question(1));
         assertNull(draft.photoId(2));
         assertEquals("", draft.answer(0));
+    }
+
+    @Test
+    public void fillFromAiChaptersUsesStoredQuestions() {
+        Map<String, Object> chapters = new HashMap<>();
+        for (int i = 1; i <= 4; i++) {
+            Map<String, Object> q = new HashMap<>();
+            q.put("answer", "답" + i);
+            q.put("photoId", "p" + i);
+            if (i != 3) q.put("question", "AI 질문 " + i);
+            chapters.put("q" + i, q);
+        }
+        RetroDraft draft = RetroDraft.fromChapters("r", true, chapters, FIXED);
+        assertEquals(4, draft.size());
+        assertEquals("AI 질문 1", draft.question(0));
+        assertEquals("질문3", draft.question(2));   // 문구가 없으면 고정 질문
+        assertEquals("답4", draft.answer(3));
+    }
+
+    @Test
+    public void aiDraftTakesFirstFiveAndSelectablePhotos() {
+        java.util.List<RetroRepository.AiQuestion> list = new java.util.ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            list.add(new RetroRepository.AiQuestion("질문 " + i,
+                    java.util.Arrays.asList("other" + i, "mine" + i),
+                    java.util.Arrays.asList("가", "나", " ", "라")));
+        }
+        Map<String, RetroRepository.RetroPhoto> mine = new HashMap<>();
+        for (int i = 1; i <= 7; i++) mine.put("mine" + i, null);
+        RetroDraft draft = com.example.tteonam.RetroQuestionActivity.buildAiDraft("uid", list, mine);
+        assertEquals(5, draft.size());
+        assertTrue(draft.aiQuestions);
+        assertEquals("질문 5", draft.question(4));
+        assertEquals("mine1", draft.photoId(0));   // 내가 고를 수 없는 사진은 건너뛴다
+        assertEquals(3, draft.options(0).size());  // 빈 예시는 뺀다
+        assertNull(com.example.tteonam.RetroQuestionActivity.buildAiDraft("uid", list.subList(0, 2), mine));
     }
 
     @Test

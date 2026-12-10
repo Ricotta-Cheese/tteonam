@@ -7,12 +7,16 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.json.JSONArray;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 // 작성 중인 회고를 기기에 보관한다(API 문서: 질문별 미완성 입력은 로컬에 보관).
 // 새 회고는 계정·여행별로 하나, 기존 회고 수정은 회고별로 하나를 둔다(retroId == null이면 새 회고).
-// 서버 저장에 성공하면 지운다.
+// 서버 저장에 성공하면 지운다. 질문 문구·예시 답변도 함께 보관한다(AI 질문을 다시 만들지 않도록).
+// 질문이 없는 예전 초안은 고정 질문(fallback)으로 읽는다.
 public final class RetroDraftStore {
     private static final String PREFS = "retro_drafts";
 
@@ -30,12 +34,13 @@ public final class RetroDraftStore {
     }
 
     @Nullable
-    public RetroDraft load(@NonNull String tripId, @Nullable String retroId) {
+    public RetroDraft load(@NonNull String tripId, @Nullable String retroId,
+                           @NonNull String[] fallbackQuestions) {
         String json = prefs.getString(key(tripId, retroId), null);
         if (json == null) return null;
         try {
-            return fromJson(new JSONObject(json));
-        } catch (JSONException e) {
+            return fromJson(new JSONObject(json), fallbackQuestions);
+        } catch (JSONException | IllegalArgumentException e) {
             prefs.edit().remove(key(tripId, retroId)).apply();
             return null;
         }
@@ -59,28 +64,51 @@ public final class RetroDraftStore {
         json.put("retroId", draft.retroId);
         json.put("created", draft.created);
         json.put("index", draft.currentIndex);
+        json.put("ai", draft.aiQuestions);
+        JSONArray questions = new JSONArray();
         JSONArray answers = new JSONArray();
         JSONArray photos = new JSONArray();
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        JSONArray options = new JSONArray();
+        for (int i = 0; i < draft.size(); i++) {
+            questions.put(draft.question(i));
             answers.put(draft.answer(i));
             String photoId = draft.photoId(i);
             photos.put(photoId == null ? "" : photoId);
+            options.put(new JSONArray(draft.options(i)));
         }
+        json.put("questions", questions);
         json.put("answers", answers);
         json.put("photoIds", photos);
+        json.put("options", options);
         return json;
     }
 
     @NonNull
-    static RetroDraft fromJson(@NonNull JSONObject json) throws JSONException {
-        RetroDraft draft = new RetroDraft(json.getString("retroId"), json.optBoolean("created"));
-        draft.currentIndex = Math.max(0,
-                Math.min(RetroDraft.QUESTION_COUNT - 1, json.optInt("index")));
+    static RetroDraft fromJson(@NonNull JSONObject json, @NonNull String[] fallbackQuestions)
+            throws JSONException {
+        JSONArray storedQuestions = json.optJSONArray("questions");
+        String[] questions;
+        if (storedQuestions != null && storedQuestions.length() > 0) {
+            questions = new String[storedQuestions.length()];
+            for (int i = 0; i < questions.length; i++) questions[i] = storedQuestions.optString(i, "");
+        } else {
+            questions = fallbackQuestions;
+        }
+        RetroDraft draft = new RetroDraft(json.getString("retroId"), json.optBoolean("created"), questions);
+        draft.aiQuestions = json.optBoolean("ai");
+        draft.currentIndex = Math.max(0, Math.min(draft.size() - 1, json.optInt("index")));
         JSONArray answers = json.optJSONArray("answers");
         JSONArray photos = json.optJSONArray("photoIds");
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        JSONArray options = json.optJSONArray("options");
+        for (int i = 0; i < draft.size(); i++) {
             if (answers != null) draft.setAnswer(i, answers.optString(i, ""));
             if (photos != null) draft.setPhotoId(i, photos.optString(i, ""));
+            JSONArray list = options == null ? null : options.optJSONArray(i);
+            if (list != null) {
+                List<String> values = new ArrayList<>();
+                for (int k = 0; k < list.length(); k++) values.add(list.optString(k, ""));
+                draft.setOptions(i, values);
+            }
         }
         return draft;
     }

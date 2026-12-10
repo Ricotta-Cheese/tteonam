@@ -560,6 +560,14 @@ public class AlbumActivity extends AuthenticatedActivity {
     // ───────────────────────── album data ─────────────────────────
 
     // 사진 한 장 (서버 사진이면 doc, 미업로드 사진이면 local)
+    // 공유 중인 서버 사진만 좋아요·댓글 수를 보인다(나만 보기·업로드 전은 빈 문자열)
+    @NonNull
+    private static String reactionsOf(@NonNull AlbumPhoto photo) {
+        if (photo.isLocal || photo.doc == null
+                || !PhotoDocument.VISIBILITY_GROUP.equals(photo.doc.getVisibility())) return "";
+        return PhotoDocument.reactionText(photo.doc.getLikeCount(), photo.doc.getCommentCount());
+    }
+
     private static class AlbumPhoto {
         private final String photoId;
         private final long capturedAt;
@@ -641,7 +649,8 @@ public class AlbumActivity extends AuthenticatedActivity {
         public boolean areContentsTheSame(@NonNull AlbumItem a, @NonNull AlbumItem b) {
             if (a.type == AlbumItem.TYPE_HEADER) return Objects.equals(a.label, b.label);
             return Objects.equals(a.photo.thumbnailPath(), b.photo.thumbnailPath())
-                    && a.photo.isLocal.equals(b.photo.isLocal);
+                    && a.photo.isLocal.equals(b.photo.isLocal)
+                    && reactionsOf(a.photo).equals(reactionsOf(b.photo));
         }
     };
 
@@ -686,6 +695,10 @@ public class AlbumActivity extends AuthenticatedActivity {
 
         void bind(AlbumPhoto photo) {
             bindSelection(photo);
+            // 그룹 공유 사진의 좋아요·댓글 수 (없으면 숨김)
+            String reactions = reactionsOf(photo);
+            itemPhotoBinding.reactionBadge.setText(reactions);
+            itemPhotoBinding.reactionBadge.setVisibility(reactions.isEmpty() ? View.GONE : View.VISIBLE);
             Glide.with(AlbumActivity.this).clear(itemPhotoBinding.thumbImage);
             itemPhotoBinding.thumbImage.setBackgroundColor(photo.isLocal ? Color.rgb(255, 224, 178) : Color.LTGRAY);   // 테스트용: 미업로드는 주황
             itemPhotoBinding.thumbImage.setTag(photo.isLocal ? photo.local.path : photo.thumbnailPath());

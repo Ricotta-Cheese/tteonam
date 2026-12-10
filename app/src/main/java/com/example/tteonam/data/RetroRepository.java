@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.tteonam.PhotoDocument;
+import com.example.tteonam.R;
 import com.example.tteonam.util.TnLog;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
@@ -84,15 +85,19 @@ public final class RetroRepository {
         @Nullable public String coverThumbnailPath;   // 첫 챕터 사진의 썸네일 (읽지 못하면 null)
         @Nullable public final String storyTitle;     // AI로 엮은 글이 있으면 그 제목
 
-        RetroSummary(@NonNull TripRepository.TripInfo trip, @NonNull DocumentSnapshot doc) {
+        public final int questionCount;
+
+        RetroSummary(@NonNull TripRepository.TripInfo trip, @NonNull DocumentSnapshot doc,
+                     @NonNull String[] fixedQuestions) {
             this.trip = trip;
             tripId = trip.tripId;
             retroId = doc.getId();
             title = orEmpty(doc.getString("title"));
             createdAt = millis(doc.getTimestamp("createdAt"));
-            RetroDraft parsed = new RetroDraft(retroId, true);
             Object chapters = doc.get("chapters");
-            parsed.fillFromChapters(chapters instanceof Map ? (Map<?, ?>) chapters : null);
+            RetroDraft parsed = RetroDraft.fromChapters(retroId, true,
+                    chapters instanceof Map ? (Map<?, ?>) chapters : null, fixedQuestions);
+            questionCount = parsed.size();
             photoCount = parsed.distinctPhotoCount();
             firstPhotoId = parsed.photoId(0);
             RetroStory story = RetroStory.from(doc.get("story"));
@@ -223,6 +228,8 @@ public final class RetroRepository {
     private final FirebaseFirestore db;
     private final FirebaseStorage storage;
     private final FirebaseFunctions functions;
+    // 질문 문구가 없는 예전 회고·기본 질문 선택 시 쓰는 고정 질문 5개
+    @NonNull private final String[] fixedQuestions;
 
     public RetroRepository(@NonNull Context context) {
         appContext = context.getApplicationContext();
@@ -230,6 +237,12 @@ public final class RetroRepository {
         db = provider.getFirestore();
         storage = provider.getStorage();
         functions = provider.getFunctions();
+        fixedQuestions = appContext.getResources().getStringArray(R.array.retro_questions);
+    }
+
+    @NonNull
+    public String[] fixedQuestions() {
+        return fixedQuestions.clone();
     }
 
     @Nullable
@@ -274,7 +287,7 @@ public final class RetroRepository {
                     throw e;
                 }
                 for (DocumentSnapshot doc : mine.getDocuments()) {
-                    retros.add(new RetroSummary(trip, doc));
+                    retros.add(new RetroSummary(trip, doc, fixedQuestions));
                 }
                 if (mine.isEmpty() && isFinished(trip, now)) {
                     pending.add(new PendingTrip(trip));
@@ -324,9 +337,9 @@ public final class RetroRepository {
                 if (!doc.exists()) {
                     throw new BackendErrors.UserFacingException("회고록을 찾을 수 없어요.");
                 }
-                serverDraft = new RetroDraft(retroId, true);
                 Object chapters = doc.get("chapters");
-                serverDraft.fillFromChapters(chapters instanceof Map ? (Map<?, ?>) chapters : null);
+                serverDraft = RetroDraft.fromChapters(retroId, true,
+                        chapters instanceof Map ? (Map<?, ?>) chapters : null, fixedQuestions);
             }
             TnLog.d(TnLog.RETRO, "회고 작성 준비: 사진 " + photos.size() + "장");
             return new WritingContext(trip, photos, serverDraft, existing);
@@ -420,12 +433,12 @@ public final class RetroRepository {
             if (!doc.exists()) {
                 throw new BackendErrors.UserFacingException("회고록을 찾을 수 없어요.");
             }
-            RetroDraft content = new RetroDraft(retroId, true);
             Object chapters = doc.get("chapters");
-            content.fillFromChapters(chapters instanceof Map ? (Map<?, ?>) chapters : null);
+            RetroDraft content = RetroDraft.fromChapters(retroId, true,
+                    chapters instanceof Map ? (Map<?, ?>) chapters : null, fixedQuestions);
 
             Map<String, RetroPhoto> photos = new HashMap<>();
-            for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+            for (int i = 0; i < content.size(); i++) {
                 String photoId = content.photoId(i);
                 if (photoId != null && !photos.containsKey(photoId)) {
                     photos.put(photoId, readPhotoOrNull(tripId, photoId));
@@ -449,6 +462,59 @@ public final class RetroRepository {
                 if (name != null && !name.isEmpty()) names.add(name);
             }
             return new RetroDetail(trip, doc, content, photos, names);
+        });
+    }
+
+    // AI 질문 하나: 질문 문구 · 관련 사진(내 그룹 공유 사진) · 예시 답변
+    public static final class AiQuestion {
+        @NonNull public final String question;
+        @NonNull public final List<String> photoIds;
+        @NonNull public final List<String> options;
+
+        public AiQuestion(@NonNull String question, @NonNull List<String> photoIds, @NonNull List<String> options) {
+            this.question = question;
+            this.photoIds = photoIds;
+            this.options = options;
+        }
+    }
+
+    // AI 질문 만들기(generateRetrospectiveQuestions). 내가 그룹에 공유한 ready 사진의 태그·코멘트로
+    // 질문 3~8개와 예시 답변을 받는다. 실패해도 하루 사용 횟수(10회)에 포함된다.
+    @NonNull
+    public Task<List<AiQuestion>> generateQuestions(@NonNull String tripId) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            Map<String, Object> input = new HashMap<>();
+            input.put("tripId", tripId);
+            HttpsCallableResult result = Tasks.await(TnLog.track(TnLog.RETRO, "generateRetrospectiveQuestions",
+                    functions.getHttpsCallable("generateRetrospectiveQuestions")
+                            .withTimeout(150, TimeUnit.SECONDS)
+                            .call(input)));
+            List<AiQuestion> questions = new ArrayList<>();
+            Object data = result.getData();
+            Object list = data instanceof Map ? ((Map<?, ?>) data).get("questions") : null;
+            if (list instanceof List) {
+                for (Object item : (List<?>) list) {
+                    if (!(item instanceof Map)) continue;
+                    Map<?, ?> q = (Map<?, ?>) item;
+                    Object text = q.get("question");
+                    if (!(text instanceof String) || ((String) text).trim().isEmpty()) continue;
+                    List<String> photoIds = new ArrayList<>();
+                    if (q.get("photoIds") instanceof List) {
+                        for (Object id : (List<?>) q.get("photoIds")) if (id instanceof String) photoIds.add((String) id);
+                    }
+                    List<String> options = new ArrayList<>();
+                    if (q.get("answerOptions") instanceof List) {
+                        for (Object o : (List<?>) q.get("answerOptions")) {
+                            Object t = o instanceof Map ? ((Map<?, ?>) o).get("text") : o;
+                            if (t instanceof String) options.add((String) t);
+                        }
+                    }
+                    questions.add(new AiQuestion(((String) text).trim(), photoIds, options));
+                }
+            }
+            TnLog.i(TnLog.RETRO, "AI 질문 " + questions.size() + "개");
+            return questions;
         });
     }
 

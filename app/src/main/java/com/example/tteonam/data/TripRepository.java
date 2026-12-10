@@ -268,6 +268,8 @@ public final class TripRepository {
         @NonNull public final String placeName;
         @NonNull public final String comment;
         public final long capturedAt;
+        public final long likeCount;
+        public final long commentCount;
 
         RecentPhoto(@NonNull DocumentSnapshot doc, @NonNull String thumbnailPath) {
             this.photoId = doc.getId();
@@ -277,26 +279,44 @@ public final class TripRepository {
             comment = orEmpty(doc.getString("comment"));
             com.google.firebase.Timestamp at = doc.getTimestamp("capturedAt");
             capturedAt = at == null ? 0L : at.toDate().getTime();
+            Long likes = doc.getLong("likeCount");
+            Long comments = doc.getLong("commentCount");
+            likeCount = likes == null ? 0 : Math.max(0, likes);
+            commentCount = comments == null ? 0 : Math.max(0, comments);
         }
     }
 
+    // 멤버마다 그룹에 공유한 가장 최근 사진 한 장(홈의 멤버별 칸). 사진이 없는 멤버는 맵에 없다.
+    // 색인: visibility · status · authorId · capturedAt desc
     @NonNull
-    public Task<List<RecentPhoto>> loadRecentPhotos(@NonNull String tripId, int limit) {
+    public Task<Map<String, RecentPhoto>> loadLatestPhotoByMember(@NonNull String tripId,
+                                                                  @NonNull List<String> authorIds) {
         return Tasks.call(IO, () -> {
             requireUid();
-            QuerySnapshot snapshot = Tasks.await(db.collection("trips").document(tripId)
-                    .collection("photos")
-                    .whereEqualTo("visibility", "group")
-                    .whereEqualTo("status", "ready")
-                    .orderBy("capturedAt", Query.Direction.DESCENDING)
-                    .limit(limit)
-                    .get());
-            List<RecentPhoto> photos = new ArrayList<>();
-            for (DocumentSnapshot doc : snapshot.getDocuments()) {
-                String thumb = doc.getString("thumbnailPath");
-                if (thumb != null && !thumb.isEmpty()) photos.add(new RecentPhoto(doc, thumb));
+            Map<String, Task<QuerySnapshot>> queries = new java.util.LinkedHashMap<>();
+            for (String uid : authorIds) {
+                queries.put(uid, db.collection("trips").document(tripId).collection("photos")
+                        .whereEqualTo("visibility", "group")
+                        .whereEqualTo("status", "ready")
+                        .whereEqualTo("authorId", uid)
+                        .orderBy("capturedAt", Query.Direction.DESCENDING)
+                        .limit(3)
+                        .get());
             }
-            return photos;
+            Map<String, RecentPhoto> latest = new HashMap<>();
+            for (Map.Entry<String, Task<QuerySnapshot>> entry : queries.entrySet()) {
+                try {
+                    for (DocumentSnapshot doc : Tasks.await(entry.getValue()).getDocuments()) {
+                        String thumb = doc.getString("thumbnailPath");
+                        if (thumb == null || thumb.isEmpty()) continue;
+                        latest.put(entry.getKey(), new RecentPhoto(doc, thumb));
+                        break;
+                    }
+                } catch (Exception e) {
+                    TnLog.w(TnLog.TRIP, "멤버 최근 사진 읽기 실패", e);
+                }
+            }
+            return latest;
         });
     }
 

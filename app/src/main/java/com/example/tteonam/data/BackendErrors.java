@@ -196,4 +196,26 @@ public final class BackendErrors {
         }
         return message(e);
     }
+
+    // AI 질문 만들기(generateRetrospectiveQuestions). 실패하면 기본 질문으로 대신하므로 이유만 짧게 말한다.
+    @NonNull
+    public static String forQuestions(@Nullable Throwable error) {
+        Throwable e = unwrap(error);
+        if (e instanceof FirebaseFunctionsException) {
+            switch (((FirebaseFunctionsException) e).getCode()) {
+                case FAILED_PRECONDITION:
+                    return "그룹에 공유한 내 사진 중 태그가 붙은 사진이 없거나, 지금은 AI 질문을 쓸 수 없어요.";
+                case RESOURCE_EXHAUSTED:
+                    return "오늘 AI 사용 한도를 다 썼어요.";
+                case INTERNAL:
+                    return "AI가 질문을 제대로 만들지 못했어요.";
+                case DEADLINE_EXCEEDED:
+                case UNAVAILABLE:
+                    return "AI 응답이 늦어요.";
+                default:
+                    break;
+            }
+        }
+        return "AI 질문을 만들지 못했어요.";
+    }
 }

@@ -54,6 +54,9 @@ public final class PhotoDocument {
     private final String placeName;
     @NonNull
     private final String scene;
+    // 서버 트리거(countPhotoLikes·countPhotoComments)가 채우는 개수. 읽기 전용(앱은 쓰지 않음), 없으면 0
+    private long likeCount;
+    private long commentCount;
 
     // 생성은 Builder로만
     private PhotoDocument(Builder b) {
@@ -125,7 +128,12 @@ public final class PhotoDocument {
             b.capturedAt = doc.getTimestamp("capturedAt");
             b.shareLocation = Boolean.TRUE.equals(doc.getBoolean("shareLocation"));
             b.location = doc.getGeoPoint("location");
-            return b.build();
+            PhotoDocument photo = b.build();
+            Long likes = doc.getLong("likeCount");
+            Long comments = doc.getLong("commentCount");
+            photo.likeCount = likes != null ? Math.max(0, likes) : 0;
+            photo.commentCount = comments != null ? Math.max(0, comments) : 0;
+            return photo;
         } catch (IllegalStateException e) {
             // 서버 문서에 필수 필드가 빠져 있으면 앱을 죽이지 말고 이 문서만 건너뛰기
             // [병합 전] Log.w("ttn", "사진 문서 형식 이상: " + doc.getId(), e);
@@ -157,6 +165,21 @@ public final class PhotoDocument {
     public String getPlaceName() { return placeName; }
     @NonNull
     public String getScene() { return scene; }
+
+    public long getLikeCount() { return likeCount; }
+    public long getCommentCount() { return commentCount; }
+
+    // 좋아요·댓글 수 한 줄 ("♥ 3  💬 2"). 둘 다 0이면 빈 문자열
+    @NonNull
+    public static String reactionText(long likes, long comments) {
+        StringBuilder text = new StringBuilder();
+        if (likes > 0) text.append("♥ ").append(likes);
+        if (comments > 0) {
+            if (text.length() > 0) text.append("  ");
+            text.append("💬 ").append(comments);
+        }
+        return text.toString();
+    }
 
     // ───────── Builder ─────────
     public static Builder builder(String tripId, String uid, String photoId) {

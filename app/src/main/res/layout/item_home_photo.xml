@@ -86,5 +86,15 @@
             android:textColor="@color/tn_text_secondary"
             android:textSize="11sp"
             tools:text="바다색이 진짜 예술" />
+
+        <TextView
+            android:id="@+id/photo_reactions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/tn_text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone"
+            tools:text="♥ 3  💬 2" />
     </LinearLayout>
 </LinearLayout>

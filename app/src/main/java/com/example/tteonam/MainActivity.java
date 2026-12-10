@@ -59,13 +59,10 @@ public class MainActivity extends AuthenticatedActivity {
     private ListenerRegistration tripListener;
     private boolean watching;
 
-    // 그룹 참여 현황: 여행 카드(이름·기간·멤버) · 기록 요약 · 최근 그룹 사진
-    private static final int RECENT_LIMIT = 6;
+    // 그룹 참여 현황: 여행 카드(이름·기간·멤버) · 기록 요약 · 멤버별 가장 최근 그룹 사진(한 사람당 한 칸)
     private RetroRepository thumbnails;
     @androidx.annotation.Nullable private TripRepository.TripInfo currentTrip;
     private int shownMemberCount = -1;
-    private final Map<String, String> memberNames = new java.util.HashMap<>();
-    @androidx.annotation.Nullable private List<TripRepository.RecentPhoto> recentPhotos;
     @androidx.annotation.Nullable private String welcomeName;   // 여행이 없을 때 인사에 쓰는 닉네임
 
     @Override
@@ -110,7 +107,6 @@ public class MainActivity extends AuthenticatedActivity {
             if (trip == null) return;
             loadMembers(trip.tripId);
             loadStats(trip.tripId);
-            loadRecentPhotos(trip.tripId);
             stopWatchingTrip();
             tripListener = tripRepository.listenTrip(trip.tripId, this::onTripChanged);
         });
@@ -212,12 +208,10 @@ public class MainActivity extends AuthenticatedActivity {
             List<TripRepository.MemberInfo> members = task.getResult();
             shownMemberCount = members.size();
             welcomeText.setText(getString(R.string.home_trip_title, currentTrip.name, members.size()));
-            memberNames.clear();
             ViewGroup row = findViewById(R.id.trip_members);
             row.removeAllViews();
             float density = getResources().getDisplayMetrics().density;
             for (TripRepository.MemberInfo member : members) {
-                memberNames.put(member.uid, member.displayName);
                 TextView chip = new TextView(this);
                 chip.setText(member.owner
                         ? getString(R.string.home_member_owner, member.displayName) : member.displayName);
@@ -232,18 +226,23 @@ public class MainActivity extends AuthenticatedActivity {
                 chip.setLayoutParams(lp);
                 row.addView(chip);
             }
-            // 사진 카드의 작성자 이름을 멤버 이름으로 다시 그린다.
-            if (recentPhotos != null) renderRecent(recentPhotos);
+            loadMemberPhotos(tripId, members);
         });
     }
 
+    // 통계 새로 계산(refreshTripStats)은 사진 문서의 좋아요·댓글 수가 어긋났으면 함께 고친다.
+    // 멤버별 사진 칸은 이 작업이 끝난 뒤 읽어 맞는 개수를 보인다.
+    @androidx.annotation.Nullable private com.google.android.gms.tasks.Task<?> statsTask;
+
     private void loadStats(@NonNull String tripId) {
-        tripRepository.refreshTripStats(tripId).addOnCompleteListener(this, task -> {
+        statsTask = tripRepository.refreshTripStats(tripId);
+        statsTask.addOnCompleteListener(this, task -> {
             if (!task.isSuccessful()) {
                 TnLog.w(TnLog.TRIP, "홈: 통계 불러오기 실패", task.getException());
                 return;
             }
-            Map<String, Object> stats = task.getResult();
+            @SuppressWarnings("unchecked")
+            Map<String, Object> stats = (Map<String, Object>) task.getResult();
             ((TextView) findViewById(R.id.stat_photos_value)).setText(whole(stats.get("photoCount")) + "장");
             ((TextView) findViewById(R.id.stat_places_value)).setText(whole(stats.get("placeCount")) + "곳");
             Object km = stats.get("distanceKm");
@@ -257,21 +256,47 @@ public class MainActivity extends AuthenticatedActivity {
         return value instanceof Number ? ((Number) value).longValue() : 0;
     }
 
-    private void loadRecentPhotos(@NonNull String tripId) {
-        tripRepository.loadRecentPhotos(tripId, RECENT_LIMIT).addOnCompleteListener(this, task -> {
+    // 멤버 한 명당 한 칸: 그 멤버가 그룹에 공유한 가장 최근 사진(없으면 빈 칸)
+    private static final class MemberCard {
+        @NonNull final TripRepository.MemberInfo member;
+        @androidx.annotation.Nullable final TripRepository.RecentPhoto photo;
+
+        MemberCard(@NonNull TripRepository.MemberInfo member,
+                   @androidx.annotation.Nullable TripRepository.RecentPhoto photo) {
+            this.member = member;
+            this.photo = photo;
+        }
+    }
+
+    private void loadMemberPhotos(@NonNull String tripId, @NonNull List<TripRepository.MemberInfo> members) {
+        java.util.ArrayList<String> uids = new java.util.ArrayList<>();
+        for (TripRepository.MemberInfo member : members) uids.add(member.uid);
+        com.google.android.gms.tasks.Task<?> gate = statsTask != null ? statsTask
+                : com.google.android.gms.tasks.Tasks.forResult(null);
+        // 통계가 실패해도 사진은 읽는다(개수만 늦게 맞을 수 있음).
+        gate.continueWithTask(ignored -> tripRepository.loadLatestPhotoByMember(tripId, uids))
+                .addOnCompleteListener(this, task -> {
             if (!task.isSuccessful()) {
-                TnLog.w(TnLog.TRIP, "홈: 최근 사진 불러오기 실패", task.getException());
+                TnLog.w(TnLog.TRIP, "홈: 멤버별 최근 사진 불러오기 실패", task.getException());
                 return;
             }
-            recentPhotos = task.getResult();
-            renderRecent(recentPhotos);
+            if (currentTrip == null || !tripId.equals(currentTrip.tripId)) return;
+            Map<String, TripRepository.RecentPhoto> latest = task.getResult();
+            java.util.ArrayList<MemberCard> cards = new java.util.ArrayList<>();
+            for (TripRepository.MemberInfo member : members) cards.add(new MemberCard(member, latest.get(member.uid)));
+            // 최근에 찍은 멤버가 앞에, 사진이 없는 멤버는 멤버 순서대로 뒤에
+            java.util.Collections.sort(cards, (a, b) -> {
+                if (a.photo == null || b.photo == null) return a.photo == null ? (b.photo == null ? 0 : 1) : -1;
+                return Long.compare(b.photo.capturedAt, a.photo.capturedAt);
+            });
+            renderRecent(cards, !latest.isEmpty());
         });
     }
 
-    private void renderRecent(@NonNull List<TripRepository.RecentPhoto> photos) {
+    private void renderRecent(@NonNull List<MemberCard> cards, boolean anyPhoto) {
         ViewGroup grid = findViewById(R.id.recent_grid);
         grid.removeAllViews();
-        boolean empty = photos.isEmpty();
+        boolean empty = !anyPhoto;
         grid.setVisibility(empty ? View.GONE : View.VISIBLE);
         findViewById(R.id.empty_card).setVisibility(empty ? View.VISIBLE : View.GONE);
         if (empty) {
@@ -281,10 +306,11 @@ public class MainActivity extends AuthenticatedActivity {
         float density = getResources().getDisplayMetrics().density;
         int gap = Math.round(10 * density);
         android.view.LayoutInflater inflater = android.view.LayoutInflater.from(this);
+        // 사진 상세에서는 사진이 있는 칸만 좌우로 넘겨 본다.
         java.util.ArrayList<String> ids = new java.util.ArrayList<>();
-        for (TripRepository.RecentPhoto photo : photos) ids.add(photo.photoId);
+        for (MemberCard c : cards) if (c.photo != null) ids.add(c.photo.photoId);
         LinearLayout row = null;
-        for (int i = 0; i < photos.size(); i++) {
+        for (int i = 0; i < cards.size(); i++) {
             if (i % 2 == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -294,21 +320,23 @@ public class MainActivity extends AuthenticatedActivity {
                 row.setLayoutParams(rp);
                 grid.addView(row);
             }
-            TripRepository.RecentPhoto photo = photos.get(i);
+            MemberCard item = cards.get(i);
             View card = inflater.inflate(R.layout.item_home_photo, row, false);
             LinearLayout.LayoutParams cp = (LinearLayout.LayoutParams) card.getLayoutParams();
             if (i % 2 == 0) cp.setMarginEnd(gap / 2); else cp.setMarginStart(gap / 2);
             // 같은 줄 카드 높이를 맞춘다(혼자인 마지막 카드는 제 높이 그대로)
-            boolean alone = photos.size() % 2 == 1 && i == photos.size() - 1;
+            boolean alone = cards.size() % 2 == 1 && i == cards.size() - 1;
             if (!alone) cp.height = ViewGroup.LayoutParams.MATCH_PARENT;
             card.setClipToOutline(true);                       // 사진 위쪽 모서리도 카드처럼 둥글게
-            bindPhotoCard(card, photo);
-            int position = i;
-            card.setOnClickListener(v -> openPhoto(ids, position));
+            bindPhotoCard(card, item);
+            if (item.photo != null) {
+                int position = ids.indexOf(item.photo.photoId);
+                card.setOnClickListener(v -> openPhoto(ids, position));
+            }
             row.addView(card);
         }
-        // 홀수 장이면 오른쪽 칸을 비워 왼쪽 카드 폭을 맞춘다.
-        if (photos.size() % 2 == 1 && row != null) {
+        // 홀수 칸이면 오른쪽 칸을 비워 왼쪽 카드 폭을 맞춘다.
+        if (cards.size() % 2 == 1 && row != null) {
             View spacer = new View(this);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1f);
             sp.setMarginStart(gap / 2);
@@ -317,23 +345,44 @@ public class MainActivity extends AuthenticatedActivity {
         }
     }
 
-    private void bindPhotoCard(@NonNull View card, @NonNull TripRepository.RecentPhoto photo) {
-        String name = memberNames.get(photo.authorId);
-        if (name == null || name.isEmpty()) name = getString(R.string.home_unknown_author);
+    private void bindPhotoCard(@NonNull View card, @NonNull MemberCard item) {
+        String uid = item.member.uid;
+        String name = item.member.displayName;
+        if (name.isEmpty()) name = getString(R.string.home_unknown_author);
         TextView initial = card.findViewById(R.id.author_initial);
         initial.setText(name.substring(0, name.offsetByCodePoints(0, 1)));
         initial.getBackground().mutate().setTint(
-                AVATAR_COLORS[Math.abs(photo.authorId.hashCode() % AVATAR_COLORS.length)]);
+                AVATAR_COLORS[Math.abs(uid.hashCode() % AVATAR_COLORS.length)]);
         ((TextView) card.findViewById(R.id.author_name)).setText(name);
-        ((TextView) card.findViewById(R.id.photo_time)).setText(timeAgo(photo.capturedAt));
+        TripRepository.RecentPhoto photo = item.photo;
+        TextView time = card.findViewById(R.id.photo_time);
+        ImageView image = card.findViewById(R.id.photo_image);
+        if (photo == null) {
+            // 아직 그룹에 공유한 사진이 없는 멤버
+            time.setVisibility(View.GONE);
+            card.findViewById(R.id.photo_place).setVisibility(View.GONE);
+            TextView comment = card.findViewById(R.id.photo_comment);
+            comment.setVisibility(View.VISIBLE);
+            comment.setText(R.string.home_member_no_photo);
+            card.findViewById(R.id.photo_reactions).setVisibility(View.GONE);
+            image.setTag(null);
+            image.setScaleType(ImageView.ScaleType.CENTER);
+            image.setBackgroundColor(getColor(R.color.tn_divider));
+            image.setImageResource(R.drawable.ic_photo_empty);
+            return;
+        }
+        time.setText(timeAgo(photo.capturedAt));
         TextView place = card.findViewById(R.id.photo_place);
         place.setVisibility(photo.placeName.isEmpty() ? View.GONE : View.VISIBLE);
         place.setText("⌖ " + photo.placeName);
         TextView comment = card.findViewById(R.id.photo_comment);
         comment.setVisibility(photo.comment.isEmpty() ? View.GONE : View.VISIBLE);
         comment.setText(photo.comment);
+        TextView reactions = card.findViewById(R.id.photo_reactions);
+        String reactionText = PhotoDocument.reactionText(photo.likeCount, photo.commentCount);
+        reactions.setText(reactionText);
+        reactions.setVisibility(reactionText.isEmpty() ? View.GONE : View.VISIBLE);
 
-        ImageView image = card.findViewById(R.id.photo_image);
         image.setTag(photo.thumbnailPath);
         Bitmap cached = RetroRepository.cachedThumbnail(photo.thumbnailPath);
         if (cached != null) {

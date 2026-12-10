@@ -49,7 +49,6 @@ public class RetroViewActivity extends AuthenticatedActivity {
     private TripRepository tripRepository;
     private String tripId;
     private String retroId;
-    private String[] questions;
     @Nullable private RetroRepository.RetroDetail detail;
 
     private View loading;
@@ -94,7 +93,6 @@ public class RetroViewActivity extends AuthenticatedActivity {
         }
         repository = new RetroRepository(this);
         tripRepository = new TripRepository(this);
-        questions = getResources().getStringArray(R.array.retro_questions);
 
         loading = findViewById(R.id.loading);
         content = findViewById(R.id.content);
@@ -164,7 +162,7 @@ public class RetroViewActivity extends AuthenticatedActivity {
 
         // 표지 = 첫 번째로 볼 수 있는 챕터 사진
         RetroRepository.RetroPhoto cover = null;
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT && cover == null; i++) {
+        for (int i = 0; i < d.content.size() && cover == null; i++) {
             String photoId = d.content.photoId(i);
             if (photoId != null) cover = d.photos.get(photoId);
         }
@@ -175,11 +173,11 @@ public class RetroViewActivity extends AuthenticatedActivity {
 
         chapters.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        for (int i = 0; i < d.content.size(); i++) {
             View chapter = inflater.inflate(R.layout.item_retro_chapter, chapters, false);
             ((TextView) chapter.findViewById(R.id.chapter_label))
                     .setText(getString(R.string.retro_chapter_label, i + 1));
-            ((TextView) chapter.findViewById(R.id.chapter_question)).setText(questions[i]);
+            ((TextView) chapter.findViewById(R.id.chapter_question)).setText(d.content.question(i));
 
             TextView answer = chapter.findViewById(R.id.chapter_answer);
             String text = d.content.answer(i).trim();
@@ -250,7 +248,7 @@ public class RetroViewActivity extends AuthenticatedActivity {
     private void confirmCompose() {
         if (detail == null || composing) return;
         boolean answered = false;
-        for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+        for (int i = 0; i < detail.content.size(); i++) {
             if (!detail.content.answer(i).trim().isEmpty()) answered = true;
         }
         if (!answered) {
@@ -270,7 +268,7 @@ public class RetroViewActivity extends AuthenticatedActivity {
         if (detail != null) renderStory(detail);
         TnLog.i(TnLog.RETRO, "회고록 글 엮기 요청");
         // 생성은 1분 가까이 걸릴 수 있다. 화면을 잠깐 벗어나도 결과를 놓치지 않게 Activity 범위 리스너를 쓰지 않는다.
-        repository.composeStory(tripId, retroId, questions).addOnCompleteListener(task -> {
+        repository.composeStory(tripId, retroId, storyQuestions()).addOnCompleteListener(task -> {
             composing = false;
             if (isFinishing() || isDestroyed()) return;
             if (!task.isSuccessful()) {
@@ -286,6 +284,15 @@ public class RetroViewActivity extends AuthenticatedActivity {
             }
             load();
         });
+    }
+
+    // 글 엮기에 보낼 질문 문구(서버는 회고 문서에 저장된 문구를 먼저 쓴다. 예전 회고용)
+    @NonNull
+    private String[] storyQuestions() {
+        if (detail == null) return new String[0];
+        String[] texts = new String[detail.content.size()];
+        for (int i = 0; i < texts.length; i++) texts[i] = detail.content.question(i);
+        return texts;
     }
 
     private void showStoryEditor() {
@@ -380,10 +387,10 @@ public class RetroViewActivity extends AuthenticatedActivity {
             text.append('\n').append(detail.story.title).append("\n\n")
                     .append(StoryBlocks.plainText(detail.story.body)).append('\n');
         } else {
-            for (int i = 0; i < RetroDraft.QUESTION_COUNT; i++) {
+            for (int i = 0; i < detail.content.size(); i++) {
                 String answer = detail.content.answer(i).trim();
                 if (answer.isEmpty()) continue;
-                text.append("\nQ").append(i + 1).append(". ").append(questions[i])
+                text.append("\nQ").append(i + 1).append(". ").append(detail.content.question(i))
                         .append('\n').append(answer).append('\n');
             }
         }

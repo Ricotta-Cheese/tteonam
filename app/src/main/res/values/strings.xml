@@ -38,6 +38,19 @@
 
     <string name="home_welcome">%1$s님, 반가워요</string>
     <string name="home_stats_caption">아직 진행 중인 여행이 없어요</string>
+    <string name="home_stats_caption_trip">%1$s의 기록</string>
+    <string name="home_member_owner">%1$s · 방장</string>
+    <string name="home_trip_hint_ended">여행이 끝났어요. 어워드를 보고 회고록을 남겨 보세요</string>
+    <string name="home_trip_award">어워드 보기</string>
+    <string name="home_trip_retro">회고록 쓰기</string>
+    <string name="home_recent_empty">아직 함께 공유한 사진이 없어요. 아래 카메라로 첫 사진을 남겨 보세요</string>
+    <string name="cd_recent_photo">최근 사진</string>
+    <string name="home_stats_more">통계 보기 ›</string>
+    <string name="home_stats_caption_day">여행 %1$d일차 · %2$s</string>
+    <string name="home_stats_caption_before">여행 시작 전 · %1$s</string>
+    <string name="home_unknown_author">멤버</string>
+    <string name="home_recent_all">전체 보기</string>
+    <string name="home_trip_title">%1$s · %2$d명 ▾</string>
     <string name="home_stats_photos">사진</string>
     <string name="home_stats_places">방문 장소</string>
     <string name="home_stats_distance">이동 거리</string>

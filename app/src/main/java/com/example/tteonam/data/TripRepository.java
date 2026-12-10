@@ -260,6 +260,46 @@ public final class TripRepository {
         });
     }
 
+    // 홈의 '우리의 최근 순간': 그룹에 공유된 ready 사진 최신순(그룹 피드와 같은 쿼리).
+    public static final class RecentPhoto {
+        @NonNull public final String photoId;
+        @NonNull public final String thumbnailPath;
+        @NonNull public final String authorId;
+        @NonNull public final String placeName;
+        @NonNull public final String comment;
+        public final long capturedAt;
+
+        RecentPhoto(@NonNull DocumentSnapshot doc, @NonNull String thumbnailPath) {
+            this.photoId = doc.getId();
+            this.thumbnailPath = thumbnailPath;
+            authorId = orEmpty(doc.getString("authorId"));
+            placeName = orEmpty(doc.getString("placeName"));
+            comment = orEmpty(doc.getString("comment"));
+            com.google.firebase.Timestamp at = doc.getTimestamp("capturedAt");
+            capturedAt = at == null ? 0L : at.toDate().getTime();
+        }
+    }
+
+    @NonNull
+    public Task<List<RecentPhoto>> loadRecentPhotos(@NonNull String tripId, int limit) {
+        return Tasks.call(IO, () -> {
+            requireUid();
+            QuerySnapshot snapshot = Tasks.await(db.collection("trips").document(tripId)
+                    .collection("photos")
+                    .whereEqualTo("visibility", "group")
+                    .whereEqualTo("status", "ready")
+                    .orderBy("capturedAt", Query.Direction.DESCENDING)
+                    .limit(limit)
+                    .get());
+            List<RecentPhoto> photos = new ArrayList<>();
+            for (DocumentSnapshot doc : snapshot.getDocuments()) {
+                String thumb = doc.getString("thumbnailPath");
+                if (thumb != null && !thumb.isEmpty()) photos.add(new RecentPhoto(doc, thumb));
+            }
+            return photos;
+        });
+    }
+
     // 여행 하나를 읽는다. 멤버가 아니거나 없으면 null.
     @NonNull
     public Task<TripInfo> loadTrip(@NonNull String tripId) {

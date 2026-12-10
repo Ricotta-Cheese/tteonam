@@ -2,4 +2,6 @@
 <!-- FileProvider로 다른 앱에 넘길 수 있는 폴더 (어워드 카드 이미지) -->
 <paths>
     <cache-path name="award" path="award/" />
+    <!-- 통계 화면 이미지 (StatsActivity 공유) -->
+    <cache-path name="stats" path="stats/" />
 </paths>

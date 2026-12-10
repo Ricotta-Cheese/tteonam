@@ -1,11 +1,15 @@
 package com.example.tteonam;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
@@ -17,7 +21,9 @@ import com.example.tteonam.databinding.ActivityAlbumBinding;
 import com.example.tteonam.databinding.ItemAlbumHeaderBinding;
 import com.example.tteonam.databinding.ItemPhotoBinding;
 import com.example.tteonam.databinding.ItemTripBinding;
+import com.example.tteonam.util.GallerySaver;
 import com.example.tteonam.util.TnLog;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
@@ -29,7 +35,11 @@ import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.storage.FirebaseStorage;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -46,12 +56,16 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class AlbumActivity extends AuthenticatedActivity {
     // Intent
@@ -70,8 +84,9 @@ public class AlbumActivity extends AuthenticatedActivity {
     private static final int MODE_UNUPLOADED = 3;
 
     private static final int GRID_COLUMNS = 3;
-    // TODO: 끝까지 스크롤하면 더 받기 (startAfter)
+    // 한 번에 받는 사진 수. 끝 근처까지 스크롤하면 다음 PAGE_SIZE장을 이어서 받음 (startAfter)
     private static final int PAGE_SIZE = 60;
+    private static final int LOAD_MORE_THRESHOLD = 9;   // 끝에서 몇 칸 남았을 때 미리 받을지 (3줄)
 
     private String tripId;
     private String tripName;
@@ -91,6 +106,35 @@ public class AlbumActivity extends AuthenticatedActivity {
     private int requestSeq = 0;
 
     private final Map<String, byte[]> photoCache = new HashMap<>();
+
+    // ───── 더 불러오기 (서버 모드만) ─────
+    private final List<AlbumPhoto> loadedPhotos = new ArrayList<>();   // 지금까지 받은 사진 (최신순)
+    @Nullable
+    private DocumentSnapshot lastDocument;   // 다음 페이지는 이 문서 다음부터
+    private boolean hasMore = false;
+    private boolean loadingMore = false;
+
+    // ───── 여러 장 선택 · 다운로드 ─────
+    // 길게 누르면 선택 모드 → 누를 때마다 선택/해제 → 아래 바의 "저장"으로 갤러리(Pictures/떠남)에 원본 저장
+    private boolean selecting = false;
+    private final Set<String> selectedIds = new LinkedHashSet<>();   // photoId (선택한 순서)
+    private boolean downloading = false;
+    private static final ExecutorService DOWNLOAD_IO = Executors.newSingleThreadExecutor();
+
+    private OnBackPressedCallback exitSelectionCallback;
+
+    // Android 9 이하는 공용 폴더 쓰기 권한이 필요
+    private final ActivityResultLauncher<String> storagePermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    downloadSelected();
+                } else {
+                    Toast.makeText(this, "저장 권한이 있어야 사진을 저장할 수 있어요", Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    // 사진 상세에서 삭제하고 돌아오면 목록을 다시 받음 (onCreate에서 이미 받았으니 첫 진입은 제외)
+    private boolean loadedOnce = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -128,8 +172,16 @@ public class AlbumActivity extends AuthenticatedActivity {
 
         setPhotoList();
         setListeners();
+        setSelectionBar();
 
         setMode(MODE_ALL);
+        loadedOnce = true;
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (loadedOnce && !selecting && !downloading) setMode(mode);   // 상세에서 지운 사진 반영
     }
 
     // ───────────────────────── init ─────────────────────────
@@ -147,6 +199,12 @@ public class AlbumActivity extends AuthenticatedActivity {
 
         binding.photoList.setLayoutManager(layoutManager);
         binding.photoList.setAdapter(albumAdapter);
+        binding.photoList.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (dy > 0) maybeLoadMore();   // 아래로 내릴 때만
+            }
+        });
     }
 
     private void setListeners() {
@@ -159,23 +217,20 @@ public class AlbumActivity extends AuthenticatedActivity {
     // ───────────────────────── mode ─────────────────────────
 
     private void setMode(int newMode) {
+        if (selecting && !downloading) exitSelection();   // 보기를 바꾸면 선택 해제
         mode = newMode;
         int seq = ++requestSeq;
         TnLog.d(TnLog.ALBUM,"mode: "+newMode);
 
-        switch (newMode) {
-            case MODE_ALL:
-                loadGroupPhotos(seq, false);
-                break;
-            case MODE_MINE:
-                loadMyPhotos(seq);
-                break;
-            case MODE_LOCATION:
-                loadGroupPhotos(seq, true);
-                break;
-            case MODE_UNUPLOADED:
-                loadUnuploadedPhotos(seq);
-                break;
+        loadedPhotos.clear();
+        lastDocument = null;
+        hasMore = false;
+        loadingMore = false;
+
+        if (newMode == MODE_UNUPLOADED) {
+            loadUnuploadedPhotos(seq);
+        } else {
+            loadServerPage(seq);
         }
     }
 
@@ -185,44 +240,67 @@ public class AlbumActivity extends AuthenticatedActivity {
         return fireStore.collection("trips").document(tripId).collection("photos");
     }
 
-    // 전체 / 장소별: (그룹에 공유되거나 자신의) 업로드 완료 사진
-    private void loadGroupPhotos(int seq, boolean byPlace) {
-        photosRef()
+    // 모드별 쿼리 (limit·startAfter 붙이기 전)
+    //   전체 / 장소별: (그룹에 공유되거나 자신의) 업로드 완료 사진
+    //   내 사진: 내가 올린 사진 (uploading은 앱에서 거름)
+    private Query serverQuery(int forMode) {
+        if (forMode == MODE_MINE) {
+            return photosRef()
+                    .whereEqualTo("authorId", uid)
+                    .orderBy("capturedAt", Query.Direction.DESCENDING);
+        }
+        return photosRef()
                 .where(Filter.or(
                         Filter.equalTo("visibility", PhotoDocument.VISIBILITY_GROUP),
                         Filter.equalTo("authorId", uid)
                 ))
                 .whereEqualTo("status", PhotoDocument.STATUS_READY)
-                .orderBy("capturedAt", Query.Direction.DESCENDING)
-                .limit(PAGE_SIZE)
+                .orderBy("capturedAt", Query.Direction.DESCENDING);
+    }
+
+    // 첫 페이지 또는 다음 페이지 (lastDocument가 있으면 그 다음부터)
+    private void loadServerPage(int seq) {
+        int forMode = mode;
+        Query query = serverQuery(forMode);
+        if (lastDocument != null) query = query.startAfter(lastDocument);
+        loadingMore = true;
+
+        query.limit(PAGE_SIZE)
                 .get()
                 .addOnSuccessListener(this, snapshot -> {
                     if (seq != requestSeq) return;   // 그 사이 다른 버튼을 누름
-                    List<AlbumPhoto> photos = toAlbumPhotos(snapshot, false);
-                    TnLog.d(TnLog.ALBUM,"전체 사진 " + photos.size()+"장");
-                    showItems(byPlace ? groupByPlace(photos) : groupByDate(photos));
+                    loadingMore = false;
+                    List<DocumentSnapshot> docs = snapshot.getDocuments();
+                    if (!docs.isEmpty()) lastDocument = docs.get(docs.size() - 1);
+                    hasMore = docs.size() == PAGE_SIZE;   // 꽉 차게 왔으면 더 있을 수 있음
+
+                    loadedPhotos.addAll(toAlbumPhotos(snapshot, forMode == MODE_MINE));
+                    TnLog.d(TnLog.ALBUM, "사진 " + docs.size() + "장 더 받음 (누적 " + loadedPhotos.size() + "장, 더 있음=" + hasMore + ")");
+                    showItems(forMode == MODE_LOCATION ? groupByPlace(loadedPhotos) : groupByDate(loadedPhotos));
                 })
-                .addOnFailureListener(this, e -> onLoadFailed(seq, e));
+                .addOnFailureListener(this, e -> {
+                    loadingMore = false;
+                    if (lastDocument == null) {
+                        onLoadFailed(seq, e);   // 첫 페이지 실패
+                    } else if (seq == requestSeq) {
+                        TnLog.d(TnLog.ALBUM, "다음 페이지 실패", e);
+                        Toast.makeText(this, "사진을 더 불러오지 못했어요", Toast.LENGTH_SHORT).show();
+                    }
+                });
     }
 
-    // Room 사진은 제외
-    private void loadMyPhotos(int seq) {
-        photosRef()
-                .whereEqualTo("authorId", uid)
-                .orderBy("capturedAt", Query.Direction.DESCENDING)
-                .limit(PAGE_SIZE)
-                .get()
-                .addOnSuccessListener(this, snapshot -> {
-                    if (seq != requestSeq) return;
-                    List<AlbumPhoto> photos = toAlbumPhotos(snapshot, true);
-                    TnLog.d(TnLog.ALBUM,"내 사진: " + photos.size() + "장");
-                    showItems(groupByDate(photos));
-                })
-                .addOnFailureListener(this, e -> onLoadFailed(seq, e));
+    // 스크롤이 끝 근처에 오면 다음 페이지
+    private void maybeLoadMore() {
+        if (!hasMore || loadingMore || mode == MODE_UNUPLOADED) return;
+        GridLayoutManager manager = (GridLayoutManager) binding.photoList.getLayoutManager();
+        if (manager == null) return;
+        int lastVisible = manager.findLastVisibleItemPosition();
+        if (lastVisible >= albumAdapter.getItemCount() - LOAD_MORE_THRESHOLD) {
+            loadServerPage(requestSeq);
+        }
     }
 
-    // 서버에 올라가지 않고 Room에 남아있는 사진(공유하다만 사진 + 여행이 안 정해진 사진)
-    // 한 기기에 여러 개의 계정이 같은 여행?
+    // 서버에 올라가지 않고 Room에 남아있는 사진
     private void loadUnuploadedPhotos(int seq) {
         PhotoDB.dbExecutor.execute(() -> {
             List<Photo> locals = PhotoDB.get(AlbumActivity.this.getApplicationContext()).photoDao().findUnuploadedForTrip(tripId, tripStartAt, tripEndAt);
@@ -318,7 +396,10 @@ public class AlbumActivity extends AuthenticatedActivity {
     private void openPhotoDetail(AlbumPhoto photo, int position) {
         TnLog.d(TnLog.ALBUM,"사진 클릭: " + photo.photoId + (photo.isLocal ? " (미업로드)" : ""));
 
-//        Toast.makeText(AlbumActivity.this, "사진 상세 (준비 중)", Toast.LENGTH_SHORT).show();
+        if (selecting) {
+            toggleSelected(photo);
+            return;
+        }
 
         if(photo.isLocal){
             Intent intent = new Intent(AlbumActivity.this, ShareActivity.class);
@@ -345,9 +426,135 @@ public class AlbumActivity extends AuthenticatedActivity {
         }
     }
 
-    // TODO: 여러 장 선택, 폰에 저장
+    // 길게 눌러서 선택
     private void onPhotoLongClick(AlbumPhoto photo, int position) {
-        TnLog.d(TnLog.ALBUM,"길게 터치");
+        TnLog.d(TnLog.ALBUM,"길게 터치: " + photo.photoId);
+        if (downloading) return;
+        if (!selecting) {
+            selecting = true;
+            exitSelectionCallback.setEnabled(true);
+        }
+        toggleSelected(photo);
+    }
+
+    // ───────────────────────── select · download ─────────────────────────
+
+    private void setSelectionBar() {
+        binding.cancelSelectionButton.setOnClickListener(v -> exitSelection());
+        binding.downloadButton.setOnClickListener(v -> startDownload());
+
+        // 선택 모드에서 뒤로 가기 = 선택 해제 (화면을 닫지 않음)
+        exitSelectionCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                if (!downloading) exitSelection();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, exitSelectionCallback);
+    }
+
+    private void toggleSelected(AlbumPhoto photo) {
+        if (!selectedIds.remove(photo.photoId)) selectedIds.add(photo.photoId);
+        if (selectedIds.isEmpty()) {
+            exitSelection();
+            return;
+        }
+        refreshSelection();
+    }
+
+    private void exitSelection() {
+        selecting = false;
+        selectedIds.clear();
+        if (exitSelectionCallback != null) exitSelectionCallback.setEnabled(false);
+        refreshSelection();
+    }
+
+    // 아래 바 + 칸마다 체크 표시 다시 그리기
+    private void refreshSelection() {
+        binding.selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        binding.selectionCountText.setText(selectedIds.size() + "장 선택됨");
+        binding.downloadButton.setEnabled(!downloading && !selectedIds.isEmpty());
+        binding.cancelSelectionButton.setEnabled(!downloading);
+        albumAdapter.notifyItemRangeChanged(0, albumAdapter.getItemCount(), PAYLOAD_SELECTION);
+    }
+
+    private void startDownload() {
+        if (downloading || selectedIds.isEmpty()) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            return;
+        }
+        downloadSelected();
+    }
+
+    // 선택한 사진의 원본을 갤러리에 저장
+    private void downloadSelected() {
+        List<AlbumPhoto> targets = new ArrayList<>();
+        for (AlbumItem item : albumAdapter.getCurrentList()) {
+            if (item.type == AlbumItem.TYPE_PHOTO && selectedIds.contains(item.photo.photoId)) targets.add(item.photo);
+        }
+        if (targets.isEmpty()) return;
+
+        downloading = true;
+        refreshSelection();
+        int total = targets.size();
+        binding.selectionCountText.setText("저장 중 0/" + total);
+        TnLog.d(TnLog.ALBUM, "다운로드 시작: " + total + "장");
+
+        SimpleDateFormat nameFormat = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
+        if (tripTimeZone != null) nameFormat.setTimeZone(TimeZone.getTimeZone(tripTimeZone));
+
+        DOWNLOAD_IO.execute(() -> {
+            int saved = 0;
+            int done = 0;
+            for (AlbumPhoto photo : targets) {
+                try {
+                    byte[] jpeg = readOriginal(photo);
+                    String name = "tteonam_" + nameFormat.format(new Date(photo.capturedAt)) + "_"
+                            + photo.photoId.substring(0, Math.min(6, photo.photoId.length())) + ".jpg";
+                    GallerySaver.saveJpeg(getApplicationContext(), jpeg, name, photo.capturedAt);
+                    saved++;
+                } catch (Exception e) {
+                    TnLog.d(TnLog.ALBUM, "사진 저장 실패: " + photo.photoId, e);
+                }
+                done++;
+                final int progress = done;
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) binding.selectionCountText.setText("저장 중 " + progress + "/" + total);
+                });
+            }
+            final int savedCount = saved;
+            runOnUiThread(() -> {
+                downloading = false;
+                if (isDestroyed()) return;
+                String message = (savedCount == total)
+                        ? savedCount + "장을 갤러리(" + GallerySaver.FOLDER + ")에 저장했어요"
+                        : savedCount + "장 저장, " + (total - savedCount) + "장 실패";
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                exitSelection();
+            });
+        });
+    }
+
+    // 백그라운드 스레드에서 호출
+    private byte[] readOriginal(AlbumPhoto photo) throws Exception {
+        if (photo.isLocal) {
+            if (photo.local == null) throw new IllegalStateException("로컬 사진 정보 없음");
+            File file = new File(photo.local.path);
+            byte[] bytes = new byte[(int) file.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                int read = 0;
+                while (read < bytes.length) {
+                    int n = in.read(bytes, read, bytes.length - read);
+                    if (n < 0) break;
+                    read += n;
+                }
+            }
+            return bytes;
+        }
+        if (photo.doc == null || photo.doc.getImagePath() == null) throw new IllegalStateException("원본 경로 없음");
+        return Tasks.await(firebaseStorage.getReference(photo.doc.getImagePath()).getBytes(JpegEncoder.MAX_IMAGE_BYTES));
     }
 
     // ───────────────────────── album data ─────────────────────────
@@ -470,7 +677,15 @@ public class AlbumActivity extends AuthenticatedActivity {
             this.itemPhotoBinding = itemPhotoBinding;
         }
 
+        // 선택 표시만 바꿈 (사진은 다시 안 받음)
+        void bindSelection(AlbumPhoto photo) {
+            boolean selected = selecting && selectedIds.contains(photo.photoId);
+            itemPhotoBinding.selectedOverlay.setVisibility(selected ? View.VISIBLE : View.GONE);
+            itemPhotoBinding.selectedCheck.setVisibility(selected ? View.VISIBLE : View.GONE);
+        }
+
         void bind(AlbumPhoto photo) {
+            bindSelection(photo);
             Glide.with(AlbumActivity.this).clear(itemPhotoBinding.thumbImage);
             itemPhotoBinding.thumbImage.setBackgroundColor(photo.isLocal ? Color.rgb(255, 224, 178) : Color.LTGRAY);   // 테스트용: 미업로드는 주황
             itemPhotoBinding.thumbImage.setTag(photo.isLocal ? photo.local.path : photo.thumbnailPath());
@@ -508,6 +723,8 @@ public class AlbumActivity extends AuthenticatedActivity {
     }
 
     public static int bindCnt = 0;
+
+    private static final String PAYLOAD_SELECTION = "selection";
 
     private class AlbumViewHolder extends RecyclerView.ViewHolder {
         @Nullable
@@ -561,6 +778,17 @@ public class AlbumActivity extends AuthenticatedActivity {
                 return new AlbumViewHolder(ItemAlbumHeaderBinding.inflate(inflater, parent, false));
             }
             return new AlbumViewHolder(ItemPhotoBinding.inflate(inflater, parent, false));
+        }
+
+        // 선택 표시만 바뀐 경우 (refreshSelection) -> 썸네일을 다시 그리지 않음
+        @Override
+        public void onBindViewHolder(@NonNull AlbumViewHolder holder, int position, @NonNull List<Object> payloads) {
+            AlbumItem item = getItem(position);
+            if (payloads.contains(PAYLOAD_SELECTION)) {
+                if (item.type == AlbumItem.TYPE_PHOTO && holder.photoViewHolder != null) holder.photoViewHolder.bindSelection(item.photo);
+                return;
+            }
+            super.onBindViewHolder(holder, position, payloads);
         }
 
         @Override

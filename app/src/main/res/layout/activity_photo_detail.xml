@@ -56,7 +56,7 @@
             android:contentDescription="삭제"
             android:padding="8dp"
             android:src="@drawable/ic_trash"
-            app:tint="@color/black"/>
+            app:tint="@color/white"/>
     </RelativeLayout>
 
 </FrameLayout>

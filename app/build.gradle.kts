@@ -142,6 +142,7 @@ dependencies {
 
     // 사진 지도(PhotoMapActivity)
     implementation("com.google.android.gms:play-services-maps:20.1.0")
+    implementation("com.google.maps.android:android-maps-utils:3.11.2")
 // [병합 전] //    camerax
 // [병합 전]     var camerax_version = "1.7.0-rc01"
 // [병합 전]     implementation("androidx.camera:camera-core:${camerax_version}")

@@ -36,6 +36,8 @@ public final class TnLog {
     public static final String ALBUM = "Album";
     public static final String STATS = "Stats";
     public static final String RETRO = "Retro";
+    public static final String DETAIL = "Detail";
+
 
     // Android 7 이하는 태그 23자 제한이 있다.
     private static final int MAX_TAG_LENGTH = 23;

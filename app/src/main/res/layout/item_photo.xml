@@ -17,4 +17,28 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- 선택 모드에서 선택된 사진: 어둡게 + 오른쪽 위 체크 -->
+    <View
+        android:id="@+id/selectedOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#66000000"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/thumbImage"
+        app:layout_constraintEnd_toEndOf="@id/thumbImage"
+        app:layout_constraintStart_toStartOf="@id/thumbImage"
+        app:layout_constraintTop_toTopOf="@id/thumbImage" />
+
+    <ImageView
+        android:id="@+id/selectedCheck"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_margin="6dp"
+        android:contentDescription="선택됨"
+        android:src="@drawable/ic_check_circle"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="@id/thumbImage"
+        app:layout_constraintTop_toTopOf="@id/thumbImage"
+        app:tint="@color/tn_primary" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

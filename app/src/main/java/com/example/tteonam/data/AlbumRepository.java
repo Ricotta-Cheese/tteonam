@@ -75,6 +75,7 @@ public final class AlbumRepository {
             String current = new CurrentTripStore(appContext, uid).getTripId();
             if (current != null) tripIds.add(current);
             for (DocumentSnapshot ref : refDocs) {
+                if ("left".equals(ref.getString("state"))) continue;   // 나간 여행은 규칙상 못 읽으니 건너뜀 (지난 그룹)
                 tripIds.add(ref.getId());
             }
 

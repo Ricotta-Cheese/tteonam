@@ -158,6 +158,48 @@
                 android:textColor="@color/tn_ink"
                 android:textSize="14sp"
                 tools:text="바다색이 진짜 예술. 다음엔 수영복 챙겨 오자" />
+
+            <!-- AI 태그 (tags/current의 최종 태그, 이름은 태그 목록에서). 없으면 숨김 -->
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/tagChips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:visibility="gone"
+                app:chipSpacingHorizontal="6dp"
+                app:chipSpacingVertical="2dp" />
+
+            <!-- 작성자에게만: 지금 공개 범위 + 바꾸기 (setPhotoVisibility) -->
+            <LinearLayout
+                android:id="@+id/visibilityRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/visibilityText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/tn_text"
+                    android:textSize="13sp"
+                    tools:text="그룹에 공유 중" />
+
+                <Button
+                    android:id="@+id/visibilityButton"
+                    style="@style/Widget.Tteonam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/tn_primary"
+                    tools:text="나만 보기로 바꾸기" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

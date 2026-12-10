@@ -208,7 +208,7 @@ public class PhotoMapActivity extends AuthenticatedActivity {
 
     // ───────────────────────── load ─────────────────────────
 
-    // 가장 최근 여행 (기기에 저장된 현재 여행 → 없으면 최근 참여)
+    // 가장 최근 여행
     private void loadTrip() {
         if (uid == null) {
             finish();
@@ -244,12 +244,11 @@ public class PhotoMapActivity extends AuthenticatedActivity {
                         memberNames.put(member.uid, member.displayName);
                     }
                     setMemberChips();
-                    render();   // 경로 색 순서가 멤버 순서라서 다시 그림
+                    render();
                 })
                 .addOnFailureListener(this, e -> TnLog.d(TnLog.ALBUM, "지도: 멤버 불러오기 실패", e));
     }
 
-    // 앨범 '전체'와 같은 조건: 그룹 공유 사진 + 내 사진(나만 보기 포함), 업로드 완료만
     private void loadPhotos() {
         fireStore.collection("trips").document(trip.tripId).collection("photos")
                 .where(Filter.or(
@@ -257,7 +256,7 @@ public class PhotoMapActivity extends AuthenticatedActivity {
                         Filter.equalTo("authorId", uid)
                 ))
                 .whereEqualTo("status", PhotoDocument.STATUS_READY)
-                .orderBy("capturedAt", Query.Direction.DESCENDING)   // 앨범과 같은 인덱스 쓰려고 최신순으로 받고 뒤집음
+                .orderBy("capturedAt", Query.Direction.DESCENDING)
                 .limit(PAGE_SIZE)
                 .get()
                 .addOnSuccessListener(this, snapshot -> {
@@ -343,7 +342,7 @@ public class PhotoMapActivity extends AuthenticatedActivity {
 
     // ───────────────────────── render ─────────────────────────
 
-    // 지도와 사진이 둘 다 준비되면 마커·경로를 (다시) 그림
+    // 지도와 사진이 둘 다 준비되면 마커, 경로를 그림
     private void render() {
         if (map == null || trip == null || !photosLoaded) return;
         int seq = ++renderSeq;

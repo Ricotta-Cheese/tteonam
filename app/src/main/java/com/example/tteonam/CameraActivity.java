@@ -7,10 +7,13 @@ import android.content.pm.PackageManager;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.view.Display;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.widget.Toast;
@@ -26,8 +29,10 @@ import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
+import androidx.camera.core.ZoomState;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -36,6 +41,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.tteonam.auth.AuthenticatedActivity;
 import com.example.tteonam.data.ServerClock;
 import com.example.tteonam.databinding.ActivityCameraBinding;
+import com.example.tteonam.util.PlaceFormatter;
 import com.example.tteonam.util.TnLog;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
@@ -140,6 +146,7 @@ public class CameraActivity extends AuthenticatedActivity {
                 }
                 // 권한 창이 닫힌 뒤 위치 업데이트 시작
                 startLocationUpdates();
+                warnIfLocationOff();
             });
 
     // ───────────────────────── Lifecycle ─────────────────────────
@@ -226,6 +233,22 @@ public class CameraActivity extends AuthenticatedActivity {
         if (!needed.isEmpty()) {
             TnLog.d(TnLog.CAMERA, "권한 요청: " + needed);
             permissionLauncher.launch(needed.toArray(new String[0]));
+        } else {
+            warnIfLocationOff();   // 권한은 있어도 폰의 위치(GPS)가 꺼져 있을 수 있음
+        }
+    }
+
+    // 위치 권한이 없거나 폰 위치 설정이 꺼져 있으면 알림 (사진은 찍을 수 있고 위치만 빠짐)
+    private void warnIfLocationOff() {
+        if (!hasLocationPermission()) {
+            Toast.makeText(this, "위치 권한이 꺼져 있어 사진에 위치가 기록되지 않아요", Toast.LENGTH_LONG).show();
+            TnLog.i(TnLog.CAMERA, "위치 권한 없음");
+            return;
+        }
+        LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (manager != null && !LocationManagerCompat.isLocationEnabled(manager)) {
+            Toast.makeText(this, "휴대폰 위치(GPS)가 꺼져 있어 사진에 위치가 기록되지 않아요", Toast.LENGTH_LONG).show();
+            TnLog.i(TnLog.CAMERA, "기기 위치 설정 꺼짐");
         }
     }
 
@@ -325,31 +348,17 @@ public class CameraActivity extends AuthenticatedActivity {
                         Toast.makeText(this, "위치를 가져오지 못했어요", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    // getFromLocation -> IOException
-                    try{
-                        double lat = location.getLatitude();
-                        double lng = location.getLongitude();
-
-                        String str = "lat: " + lat + " / lng: " + lng;
-                        Toast.makeText(this, str, Toast.LENGTH_SHORT).show();
-
-                        int maxIndex = 1;
-                        List<Address> addresses = geocoder.getFromLocation(lat,lng,maxIndex);
-                        if(addresses != null && !addresses.isEmpty()){
-                            int index = 0;
-                            for(Address address : addresses){
-                                // [병합 전] Log.d(TAG,index + ": " + address.getAddressLine(0));
-                                TnLog.d(TnLog.CAMERA, index + ": " + address.getAddressLine(0));
-                                index++;
-                            }
-                        }
-                    }
-                    catch(IOException e){
-                        // [병합 전] e.printStackTrace();
-                        // [병합 전] Log.e(TAG,"geocoder 오류");
-                        TnLog.w(TnLog.CAMERA, "geocoder 오류", e);
-                    }
-
+                    // 좌표 -> "서울특별시 마포구 서교동" (Geocoder는 PlaceFormatter가 백그라운드에서)
+                    double lat = location.getLatitude();
+                    double lng = location.getLongitude();
+                    TnLog.d(TnLog.CAMERA, "위치 버튼: " + lat + ", " + lng);
+                    PlaceFormatter.format(this, lat, lng, true)
+                            .addOnSuccessListener(this, address -> {
+                                String text = address.isEmpty()
+                                        ? String.format(java.util.Locale.US, "주소를 찾지 못했어요 (%.4f, %.4f)", lat, lng)
+                                        : "현재 위치: " + address;
+                                Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+                            });
                 })
                 // [병합 전] .addOnFailureListener(e -> Log.d(TAG, "위치 요청 실패", e));
                 .addOnFailureListener(e -> TnLog.w(TnLog.CAMERA, "위치 요청 실패", e));
@@ -429,7 +438,29 @@ public class CameraActivity extends AuthenticatedActivity {
         return display.getRotation();
     }
 
+    // 두 손가락으로 벌리면 확대, 오므리면 축소 (카메라가 지원하는 배율 안에서)
+    @SuppressLint("ClickableViewAccessibility")
+    private void setPinchZoom() {
+        ScaleGestureDetector detector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(@NonNull ScaleGestureDetector d) {
+                if (cameraInfo == null || cameraControl == null) return false;
+                ZoomState zoom = cameraInfo.getZoomState().getValue();
+                if (zoom == null) return false;
+                float next = zoom.getZoomRatio() * d.getScaleFactor();
+                next = Math.max(zoom.getMinZoomRatio(), Math.min(next, zoom.getMaxZoomRatio()));
+                cameraControl.setZoomRatio(next);
+                return true;
+            }
+        });
+        binding.cameraPreview.setOnTouchListener((v, event) -> {
+            detector.onTouchEvent(event);
+            return true;
+        });
+    }
+
     private void setListeners() {
+        setPinchZoom();
         binding.captureButton.setOnClickListener(v -> takeCapture());
         binding.flashButton.setOnClickListener(v -> toggleFlashlight());
         binding.transitionButton.setOnClickListener(v -> toggleCamera());

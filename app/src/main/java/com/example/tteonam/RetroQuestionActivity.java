@@ -39,7 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// 10 회고 질문. 질문(AI 질문 3~5개 또는 기본 질문 5개)을 하나씩 보여 주고, 질문마다 사진 1장과 답변(최대 300자)을 받는다.
+// 10 회고 질문. 질문(AI 질문 3~8개 또는 기본 질문 5개)을 하나씩 보여 주고, 질문마다 사진 1장과 답변(최대 300자)을 받는다.
 //   새 회고를 시작하면 'AI 질문 만들기'와 '기본 질문 쓰기' 중 고른다. AI 질문은 한 번만 만들어 초안에 보관한다
 //   (generateRetrospectiveQuestions는 실패해도 하루 사용 횟수에 포함되므로 다시 부르지 않는다).
 //   들어오는 곳: 12 회고록 모음의 '회고 시작하기' (EXTRA_TRIP_ID)
@@ -52,6 +52,9 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     public static final String EXTRA_RETRO_ID = "retroId";
 
     private RetroRepository repository;
+    private com.example.tteonam.data.ExploreRepository explore;
+    private View photoFrame;
+    private View answerLayout;
     private RetroDraftStore draftStore;
     private String tripId;
     @Nullable private String editRetroId;
@@ -107,6 +110,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
         tripId = getIntent().getStringExtra(EXTRA_TRIP_ID);
         editRetroId = getIntent().getStringExtra(EXTRA_RETRO_ID);
         repository = new RetroRepository(this);
+        explore = new com.example.tteonam.data.ExploreRepository(this);
         String uid = repository.currentUid();
         if (tripId == null || uid == null) {
             finish();
@@ -121,6 +125,8 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
     private void bindViews() {
         loading = findViewById(R.id.loading);
+        photoFrame = findViewById(R.id.photo_frame);
+        answerLayout = findViewById(R.id.answer_layout);
         loadingText = findViewById(R.id.loading_text);
         optionsLabel = findViewById(R.id.options_label);
         optionsBox = findViewById(R.id.answer_options);
@@ -148,7 +154,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
         prevButton.setOnClickListener(v -> move(-1));
         nextButton.setOnClickListener(v -> {
             if (draft == null || saving) return;
-            if (draft.currentIndex == draft.size() - 1) submit();
+            if (draft.currentIndex == draft.size()) submit();
             else move(1);
         });
         answerInput.addTextChangedListener(new TextWatcher() {
@@ -162,7 +168,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (binding || draft == null) return;
+                if (binding || draft == null || draft.currentIndex >= draft.size()) return;
                 draft.setAnswer(draft.currentIndex, s.toString());
                 persist();
             }
@@ -215,6 +221,16 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
     private void showContent() {
         if (editRetroId == null) dropUnavailablePhotos();
+        // 마지막 질문(공유 동의)은 이미 답했으면 그 값으로 채운다.
+        if (draft.shareConsent == null) {
+            RetroDraft current = draft;
+            explore.loadMyConsent(tripId).addOnSuccessListener(this, agreed -> {
+                if (agreed == null || draft != current || current.shareConsent != null) return;
+                current.shareConsent = agreed;
+                persist();
+                if (current.currentIndex == current.size()) renderQuestion();
+            });
+        }
         showState(content);
         renderQuestion();
     }
@@ -280,7 +296,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
         });
     }
 
-    // AI 질문 앞의 5개로 초안을 만든다. 3개보다 적으면 null(기본 질문으로 대신한다).
+    // AI 질문(최대 RetroDraft.MAX_QUESTIONS개)으로 초안을 만든다. 3개보다 적으면 null(기본 질문으로 대신한다).
     // 질문마다 AI가 고른 사진 중 내가 고를 수 있는 첫 사진을 미리 넣어 둔다.
     @Nullable
     public static RetroDraft buildAiDraft(@NonNull String retroId, @NonNull List<RetroRepository.AiQuestion> list,
@@ -352,10 +368,17 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
     private void renderQuestion() {
         int index = draft.currentIndex;
-        binding = true;
-        progressText.setText(getString(R.string.retro_progress, index + 1, draft.size()));
-        progressBar.setMax(draft.size());
+        // 질문 N개 + 마지막 공유 동의 1개
+        progressText.setText(getString(R.string.retro_progress, index + 1, draft.size() + 1));
+        progressBar.setMax(draft.size() + 1);
         progressBar.setProgressCompat(index + 1, true);
+        if (index == draft.size()) {
+            renderConsent();
+            return;
+        }
+        photoFrame.setVisibility(View.VISIBLE);
+        answerLayout.setVisibility(View.VISIBLE);
+        binding = true;
         questionLabel.setText(draft.aiQuestions ? "Q" + (index + 1) + " · AI 질문" : "Q" + (index + 1));
         questionText.setText(draft.question(index));
         answerInput.setText(draft.answer(index));
@@ -365,17 +388,78 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
 
         bindSelectedPhoto();
         prevButton.setEnabled(index > 0 && !saving);
-        boolean last = index == draft.size() - 1;
+        nextButton.setEnabled(!saving);
+        nextButton.setText(saving ? R.string.retro_saving : R.string.retro_next);
+    }
+
+    // 마지막 질문: 둘러보기 공유 동의. 고르는 즉시 서버(publishConsents)에 저장한다.
+    // 그룹 전원이 동의해야 누구든 공개할 수 있고, 동의를 거두면 이미 공개한 글도 숨겨진다.
+    private void renderConsent() {
+        photoFrame.setVisibility(View.GONE);
+        changePhotoButton.setVisibility(View.GONE);
+        answerLayout.setVisibility(View.GONE);
+        questionLabel.setText(R.string.retro_consent_label);
+        questionText.setText(R.string.retro_consent_question);
+        optionsLabel.setText(R.string.retro_consent_note);
+        optionsLabel.setVisibility(View.VISIBLE);
+        optionsBox.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        for (boolean value : new boolean[]{true, false}) {
+            boolean selected = draft.shareConsent != null && draft.shareConsent == value;
+            TextView chip = new TextView(this);
+            String label = getString(value ? R.string.retro_consent_yes : R.string.retro_consent_no);
+            chip.setText(selected ? "✓  " + label : label);
+            chip.setTextSize(15);
+            chip.setTextColor(getColor(selected ? R.color.tn_primary : R.color.tn_text));
+            chip.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            chip.setBackgroundResource(R.drawable.bg_chip);
+            int h = Math.round(16 * density), v = Math.round(14 * density);
+            chip.setPadding(h, v, h, v);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(10 * density);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v1 -> chooseConsent(value));
+            optionsBox.addView(chip);
+        }
+        prevButton.setEnabled(!saving);
         nextButton.setEnabled(!saving);
         nextButton.setText(saving ? R.string.retro_saving
-                : !last ? R.string.retro_next
                 : editRetroId != null ? R.string.retro_update : R.string.retro_finish);
+    }
+
+    private void chooseConsent(boolean agreed) {
+        if (draft == null || saving) return;
+        // 동의 → 비동의는 그룹의 공개 글을 모두 숨기므로 한 번 더 묻는다.
+        if (!agreed && Boolean.TRUE.equals(draft.shareConsent)) {
+            new MaterialAlertDialogBuilder(this)
+                    .setMessage(R.string.retro_consent_withdraw_confirm)
+                    .setPositiveButton(R.string.retro_consent_no, (d, w) -> applyConsent(false))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        applyConsent(agreed);
+    }
+
+    private void applyConsent(boolean agreed) {
+        if (draft == null || saving) return;
+        draft.shareConsent = agreed;
+        persist();
+        renderQuestion();
+        explore.setConsent(tripId, agreed).addOnFailureListener(e -> {
+            TnLog.w(TnLog.RETRO, "공유 동의 저장 실패", e);
+            if (!isFinishing() && !isDestroyed()) {
+                Toast.makeText(this, R.string.retro_consent_failed, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     // AI 예시 답변: 누르면 답변 칸을 그 문장으로 채운다(그대로 저장하지 않고 고쳐 쓸 수 있다).
     private void renderOptions(int index) {
         optionsBox.removeAllViews();
         List<String> options = draft.options(index);
+        optionsLabel.setText(R.string.retro_options_label);
         optionsLabel.setVisibility(options.isEmpty() ? View.GONE : View.VISIBLE);
         float density = getResources().getDisplayMetrics().density;
         for (String option : options) {
@@ -419,13 +503,19 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     private void move(int delta) {
         if (draft == null || saving) return;
         int next = draft.currentIndex + delta;
-        if (next < 0 || next >= draft.size()) return;
+        if (next < 0 || next > draft.size()) return;   // size()는 마지막 동의 페이지
         draft.currentIndex = next;
         persist();
         renderQuestion();
     }
 
     private void submit() {
+        if (draft.shareConsent == null) {
+            Toast.makeText(this, R.string.retro_consent_required, Toast.LENGTH_SHORT).show();
+            draft.currentIndex = draft.size();
+            renderQuestion();
+            return;
+        }
         int missing = draft.firstMissingPhoto();
         if (missing >= 0) {
             Toast.makeText(this, getString(R.string.retro_missing_photo, missing + 1),
@@ -477,7 +567,7 @@ public class RetroQuestionActivity extends AuthenticatedActivity {
     // ───────────────────────── 사진 고르기 ─────────────────────────
 
     private void showPhotoPicker() {
-        if (draft == null || saving) return;
+        if (draft == null || saving || draft.currentIndex >= draft.size()) return;
         if (photos.isEmpty()) {
             Toast.makeText(this, R.string.retro_no_photos, Toast.LENGTH_LONG).show();
             return;

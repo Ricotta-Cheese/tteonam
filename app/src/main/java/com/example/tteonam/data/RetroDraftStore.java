@@ -65,6 +65,7 @@ public final class RetroDraftStore {
         json.put("created", draft.created);
         json.put("index", draft.currentIndex);
         json.put("ai", draft.aiQuestions);
+        if (draft.shareConsent != null) json.put("consent", draft.shareConsent.booleanValue());
         JSONArray questions = new JSONArray();
         JSONArray answers = new JSONArray();
         JSONArray photos = new JSONArray();
@@ -96,7 +97,9 @@ public final class RetroDraftStore {
         }
         RetroDraft draft = new RetroDraft(json.getString("retroId"), json.optBoolean("created"), questions);
         draft.aiQuestions = json.optBoolean("ai");
-        draft.currentIndex = Math.max(0, Math.min(draft.size() - 1, json.optInt("index")));
+        if (json.has("consent")) draft.shareConsent = json.optBoolean("consent");
+        // size()는 마지막 동의 페이지
+        draft.currentIndex = Math.max(0, Math.min(draft.size(), json.optInt("index")));
         JSONArray answers = json.optJSONArray("answers");
         JSONArray photos = json.optJSONArray("photoIds");
         JSONArray options = json.optJSONArray("options");

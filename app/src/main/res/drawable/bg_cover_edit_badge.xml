@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 그룹 관리의 대표 이미지 바꾸기 배지 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/tn_primary" />
+    <stroke android:width="2dp" android:color="#FFFFFF" />
+</shape>

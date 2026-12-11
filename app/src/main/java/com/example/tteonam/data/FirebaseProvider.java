@@ -83,7 +83,8 @@ public final class FirebaseProvider {
         FirebaseOptions options = new FirebaseOptions.Builder()
                 .setProjectId(LOCAL_PROJECT_ID)
                 .setApplicationId("1:000000000000:android:0000000000000000")
-                .setApiKey("demo-api-key")
+                // 가짜 값. firebase-iid가 API 키 형식(AIza + 35자)을 검사해 callable이 실패하므로 형식만 맞춘다.
+                .setApiKey("AIzaSyLocalEmulatorOnlyNotARealKey00000")
                 .setStorageBucket(LOCAL_STORAGE_BUCKET)
                 .build();
         return FirebaseApp.initializeApp(appContext, options, LOCAL_APP_NAME);

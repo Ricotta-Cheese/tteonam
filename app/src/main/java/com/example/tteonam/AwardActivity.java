@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.tteonam.auth.AuthenticatedActivity;
 import com.example.tteonam.data.BackendErrors;
 import com.example.tteonam.data.FirebaseProvider;
+import com.example.tteonam.data.ServerAwards;
 import com.example.tteonam.data.TripRepository;
 import com.example.tteonam.databinding.ActivityAwardBinding;
 import com.example.tteonam.databinding.ItemAwardBinding;
@@ -47,8 +48,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 
-// 16 멤버 어워드: 현재 여행에서 그룹에 공유된 사진으로 여행 MVP와 상 5개를 정한다.
-// 사진은 trips/{tripId}/photos 에서 visibility=group, status=ready 인 것만 읽는다(보안 규칙상 이 조건이 필요).
+// 16 멤버 어워드: 여행 MVP와 상 5개.
+// 서버(refreshTripStats)가 계산한 값을 쓴다. 여행을 끝내면 서버가 stats/summary에 확정 저장하고,
+// 그 뒤에는 확정값을 그대로 돌려준다. 좋아요·댓글은 서버가 하위 문서를 직접 센다(댓글왕 포함).
+// 서버에 닿지 못할 때만 기기에서 그룹 사진으로 대신 계산한다(댓글왕 제외, 좋아요는 사진의 likeCount).
 // 동점이면 그 기록을 먼저 달성한 멤버에게 준다.
 public class AwardActivity extends AuthenticatedActivity {
 
@@ -56,7 +59,7 @@ public class AwardActivity extends AuthenticatedActivity {
     public static final String EXTRA_TRIP_ID = "tripId";
 
     private static final int MAX_ITEM = 500;   // 한 여행에서 읽을 사진 수 상한
-    private static final int DAWN_HOUR = 7;    // 이 시각 전에 찍은 사진 = 새벽 사진 (여행 시간대 기준)
+    private static final int DAWN_HOUR = ServerAwards.DAWN_HOUR;   // 이 시각 전에 찍은 사진 = 새벽 사진 (여행 시간대 기준)
 
     private ActivityAwardBinding binding;
     private FirebaseFirestore fireStore;
@@ -112,6 +115,13 @@ public class AwardActivity extends AuthenticatedActivity {
                 return;
             }
             tripId = trip.tripId;
+            // 진행 중인 여행은 어워드를 보여 주지 않는다(여행을 끝내면 서버가 확정한다).
+            if (trip.isActive()) {
+                TnLog.i(TnLog.TRIP, "어워드: 진행 중인 여행이라 잠금");
+                binding.tvTripInfo.setText(tripInfoText(trip.memberCount));
+                showMessage(getString(R.string.award_locked));
+                return;
+            }
             bindRetroButton(trip);
             loadAwards();
         });
@@ -133,27 +143,51 @@ public class AwardActivity extends AuthenticatedActivity {
         return fireStore.collection("trips").document(tripId).collection("photos");
     }
 
-    // 멤버 목록과 그룹 사진을 함께 받은 뒤 집계한다.
+    // 멤버 목록과 서버 어워드를 함께 받는다. 서버 호출이 실패하면 기기에서 대신 계산한다.
     private void loadAwards() {
         Task<List<TripRepository.MemberInfo>> membersTask = repository.loadMembers(tripId);
-        Task<QuerySnapshot> photosTask = photosRef()
-                .whereEqualTo("visibility", PhotoDocument.VISIBILITY_GROUP)
-                .whereEqualTo("status", PhotoDocument.STATUS_READY)
-                .limit(MAX_ITEM)
-                .get();
+        Task<Map<String, Object>> statsTask = repository.refreshTripStats(tripId);
 
-        Tasks.whenAllComplete(membersTask, photosTask).addOnCompleteListener(this, all -> {
-            if (!membersTask.isSuccessful() || !photosTask.isSuccessful()) {
-                Exception e = membersTask.isSuccessful() ? photosTask.getException() : membersTask.getException();
-                TnLog.e(TnLog.TRIP, "어워드: 데이터 불러오기 실패", e);
-                showMessage(BackendErrors.message(e));
+        Tasks.whenAllComplete(membersTask, statsTask).addOnCompleteListener(this, all -> {
+            if (!membersTask.isSuccessful()) {
+                TnLog.e(TnLog.TRIP, "어워드: 멤버 불러오기 실패", membersTask.getException());
+                showMessage(BackendErrors.message(membersTask.getException()));
                 return;
             }
-            render(compute(membersTask.getResult(), photosTask.getResult()));
+            List<TripRepository.MemberInfo> members = membersTask.getResult();
+            if (statsTask.isSuccessful()) {
+                Map<String, String> names = new HashMap<>();
+                for (TripRepository.MemberInfo member : members) {
+                    names.put(member.uid, member.displayName);
+                }
+                ServerAwards.Summary summary = ServerAwards.parse(statsTask.getResult(), names);
+                TnLog.i(TnLog.TRIP, "어워드: 서버 값 사용" + (summary.isFinal ? "(확정)" : ""));
+                render(summary, members.size());
+                return;
+            }
+            TnLog.w(TnLog.TRIP, "어워드: 서버 집계 실패, 기기에서 계산", statsTask.getException());
+            loadLocalAwards(members);
         });
     }
 
-    // TODO: 좋아요 수를 사진 문서의 likeCount 필드로 가정 -> 서버 명세로 확인 (없으면 0)
+    // 서버에 닿지 못할 때의 대체 계산: 그룹 사진만 읽는다(visibility=group, status=ready, 규칙상 필요).
+    private void loadLocalAwards(@NonNull List<TripRepository.MemberInfo> members) {
+        photosRef()
+                .whereEqualTo("visibility", PhotoDocument.VISIBILITY_GROUP)
+                .whereEqualTo("status", PhotoDocument.STATUS_READY)
+                .limit(MAX_ITEM)
+                .get()
+                .addOnCompleteListener(this, task -> {
+                    if (!task.isSuccessful()) {
+                        TnLog.e(TnLog.TRIP, "어워드: 데이터 불러오기 실패", task.getException());
+                        showMessage(BackendErrors.message(task.getException()));
+                        return;
+                    }
+                    render(compute(members, task.getResult()), members.size());
+                });
+    }
+
+    // 대체 계산용: 사진 문서의 likeCount(서버 트리거가 유지, 잠깐 늦을 수 있음). 없으면 0
     private static long likeCountOf(@NonNull DocumentSnapshot documentSnapshot) {
         Long count = documentSnapshot.getLong("likeCount");
         return count == null ? 0 : count;
@@ -180,28 +214,6 @@ public class AwardActivity extends AuthenticatedActivity {
         }
     }
 
-    // 상 하나 (수상자가 없으면 winner == null)
-    private static final class Award {
-        final String icon;
-        final String title;
-        @Nullable final String winner;
-        final String reason;
-
-        Award(String icon, String title, @Nullable String winner, String reason) {
-            this.icon = icon;
-            this.title = title;
-            this.winner = winner;
-            this.reason = reason;
-        }
-    }
-
-    private static final class Result {
-        @Nullable Award mvp;
-        final List<Award> awards = new ArrayList<>();
-        int memberCount;
-        int photoCount;
-    }
-
     private interface Score {
         long of(MemberStat stat);
     }
@@ -212,9 +224,9 @@ public class AwardActivity extends AuthenticatedActivity {
     }
 
     @NonNull
-    private Result compute(@NonNull List<TripRepository.MemberInfo> members, @NonNull QuerySnapshot document) {
-        Result result = new Result();
-        result.memberCount = members.size();
+    private ServerAwards.Summary compute(@NonNull List<TripRepository.MemberInfo> members,
+                                         @NonNull QuerySnapshot document) {
+        ServerAwards.Summary result = new ServerAwards.Summary();
 
         Map<String, MemberStat> stats = new LinkedHashMap<>();
         for (TripRepository.MemberInfo member : members) {
@@ -265,7 +277,7 @@ public class AwardActivity extends AuthenticatedActivity {
         MemberStat mvp = pick(all, s -> s.photoTimes.size() + s.likes,
                 (s, n) -> s.photoTimes.get(s.photoTimes.size() - 1));
         if (mvp != null) {
-            result.mvp = new Award("🏆", "여행 MVP", mvp.name, String.format(Locale.KOREA,
+            result.mvp = new ServerAwards.Entry("🏆", "여행 MVP", mvp.name, String.format(Locale.KOREA,
                     "사진 %d장 · 좋아요 합계 %d개", mvp.photoTimes.size(), mvp.likes));
         }
 
@@ -279,8 +291,8 @@ public class AwardActivity extends AuthenticatedActivity {
 
         result.awards.add(award("❤️", "인기 사진상", popularAuthor, popularLikes, "사진 한 장에 좋아요 %d개"));
 
-        // TODO: 댓글 데이터 구조(누가 몇 개 썼는지)를 서버 명세로 확인한 뒤 집계
-        result.awards.add(new Award("💬", "댓글왕", null, "댓글 집계 준비 중이에요"));
+        // 댓글은 사진마다 하위 문서라 기기에서 모두 읽지 않는다. 서버에 연결되면 서버 값으로 보인다.
+        result.awards.add(new ServerAwards.Entry("💬", "댓글왕", null, "인터넷에 연결되면 집계돼요"));
 
         MemberStat explorer = pick(all, s -> s.placeFirstTimes.size(), (s, n) -> nth(s.placeTimes(), n));
         result.awards.add(award("🧭", "탐험가상", explorer,
@@ -314,11 +326,12 @@ public class AwardActivity extends AuthenticatedActivity {
     }
 
     @NonNull
-    private static Award award(String icon, String title, @Nullable MemberStat winner, long value, String format) {
+    private static ServerAwards.Entry award(String icon, String title, @Nullable MemberStat winner,
+                                            long value, String format) {
         if (winner == null) {
-            return new Award(icon, title, null, "아직 수상자가 없어요");
+            return new ServerAwards.Entry(icon, title, null, "아직 수상자가 없어요");
         }
-        return new Award(icon, title, winner.name, String.format(Locale.KOREA, format, value));
+        return new ServerAwards.Entry(icon, title, winner.name, String.format(Locale.KOREA, format, value));
     }
 
     // ───────────────────────── 화면 그리기 ─────────────────────────
@@ -332,13 +345,13 @@ public class AwardActivity extends AuthenticatedActivity {
         binding.btnShareTop.setVisibility(View.INVISIBLE);
     }
 
-    private void render(@NonNull Result result) {
-        binding.tvTripInfo.setText(tripInfoText(result.memberCount));
+    private void render(@NonNull ServerAwards.Summary result, int memberCount) {
+        binding.tvTripInfo.setText(tripInfoText(memberCount));
         if (result.photoCount == 0) {
             showMessage("아직 그룹에 공유된 사진이 없어요\n사진을 공유하면 어워드가 열려요");
             return;
         }
-        TnLog.i(TnLog.TRIP, "어워드 집계: 사진 " + result.photoCount + "장, 멤버 " + result.memberCount + "명");
+        TnLog.i(TnLog.TRIP, "어워드 집계: 사진 " + result.photoCount + "장, 멤버 " + memberCount + "명");
 
         binding.tvMessage.setVisibility(View.GONE);
         binding.awardScroll.setVisibility(View.VISIBLE);
@@ -347,25 +360,25 @@ public class AwardActivity extends AuthenticatedActivity {
         ready = true;
 
         if (result.mvp != null) {
-            binding.tvMvpName.setText(result.mvp.winner);
+            binding.tvMvpName.setText(result.mvp.winnerName);
             binding.tvMvpReason.setText(result.mvp.reason);
-            binding.tvMvpAvatar.setText(initial(result.mvp.winner));
+            binding.tvMvpAvatar.setText(initial(result.mvp.winnerName));
         }
 
         binding.tvAwardTitle.setText("수상 내역 " + result.awards.size());
         binding.awardList.removeAllViews();
-        for (Award award : result.awards) {
+        for (ServerAwards.Entry award : result.awards) {
             ItemAwardBinding item = ItemAwardBinding.inflate(getLayoutInflater(), binding.awardList, false);
             item.tvAwardIcon.setText(award.icon);
             item.tvAwardName.setText(award.title);
             item.tvAwardReason.setText(award.reason);
-            if (award.winner == null) {
+            if (award.winnerName == null) {
                 item.tvWinnerAvatar.setVisibility(View.GONE);
                 item.tvWinnerName.setText("-");
             } else {
                 item.tvWinnerAvatar.setVisibility(View.VISIBLE);
-                item.tvWinnerAvatar.setText(initial(award.winner));
-                item.tvWinnerName.setText(award.winner);
+                item.tvWinnerAvatar.setText(initial(award.winnerName));
+                item.tvWinnerName.setText(award.winnerName);
             }
             binding.awardList.addView(item.getRoot());
         }

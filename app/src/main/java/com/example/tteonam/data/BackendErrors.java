@@ -218,4 +218,23 @@ public final class BackendErrors {
         }
         return "AI 질문을 만들지 못했어요.";
     }
+
+    // 회고록 공개(publishRetrospective)
+    @NonNull
+    public static String forPublish(@Nullable Throwable error) {
+        Throwable e = unwrap(error);
+        if (e instanceof FirebaseFunctionsException) {
+            switch (((FirebaseFunctionsException) e).getCode()) {
+                case FAILED_PRECONDITION:
+                    return "그룹 전원이 공유에 동의해야 공개할 수 있어요. 공개할 글이 비어 있지 않은지도 확인해 주세요.";
+                case RESOURCE_EXHAUSTED:
+                    return "오늘은 공개를 너무 많이 했어요. 내일 다시 시도해 주세요.";
+                case PERMISSION_DENIED:
+                    return "내 회고록만 공개할 수 있어요.";
+                default:
+                    break;
+            }
+        }
+        return message(error);
+    }
 }

@@ -38,8 +38,9 @@ import java.util.Map;
 // 11 회고록 보기. 표지 · 요약(09 통계와 같은 데이터) · 질문 하나 = 챕터 하나 · 공유.
 //   들어오는 곳: 10 회고 질문 완료 · 12 회고록 모음
 // AI로 엮은 글(story): 엮기는 서버 composeRetrospectiveStory(여행당 1회), 이후 '글 고치기'로 직접 수정.
-// 아직 없는 것: 공개 회고 발행(서버 API 없음 → 스위치 비활성), 동행자의 한마디(읽을 데이터 없음),
-//            17 둘러보기에서 들어오는 읽기 전용 보기(publicRetrospectives 연결 필요).
+// 둘러보기 공개: 그룹 전원이 공유에 동의(10의 마지막 질문)하면 공개할 수 있다(AI 글 기본, 익명 선택).
+//   공개본은 스냅숏이라 고친 뒤에는 '공개본 업데이트'로 다시 보낸다. 17 PublicRetroActivity가 공개본을 보여 준다.
+// 아직 없는 것: 동행자의 한마디(읽을 데이터 없음).
 public class RetroViewActivity extends AuthenticatedActivity {
 
     public static final String EXTRA_TRIP_ID = "tripId";
@@ -72,6 +73,14 @@ public class RetroViewActivity extends AuthenticatedActivity {
     private TextView storyComposeButton;
     private boolean composing;
 
+    private com.example.tteonam.data.ExploreRepository explore;
+    private TextView publicStatus;
+    private android.widget.Button publishButton;
+    private android.widget.Button publishSecondaryButton;
+    private android.widget.Button unpublishButton;
+    private boolean publishBusy;
+    @Nullable private com.example.tteonam.data.ExploreRepository.Status pubStatus;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -93,6 +102,12 @@ public class RetroViewActivity extends AuthenticatedActivity {
         }
         repository = new RetroRepository(this);
         tripRepository = new TripRepository(this);
+        explore = new com.example.tteonam.data.ExploreRepository(this);
+        publicStatus = findViewById(R.id.public_status);
+        publishButton = findViewById(R.id.btn_publish);
+        publishSecondaryButton = findViewById(R.id.btn_publish_secondary);
+        unpublishButton = findViewById(R.id.btn_unpublish);
+        unpublishButton.setOnClickListener(v -> confirmUnpublish());
 
         loading = findViewById(R.id.loading);
         content = findViewById(R.id.content);
@@ -142,7 +157,179 @@ public class RetroViewActivity extends AuthenticatedActivity {
             detail = task.getResult();
             render(detail);
             loadStats();
+            loadPublication();
         });
+    }
+
+    // ───────────────────────── 둘러보기 공개 ─────────────────────────
+
+    private void loadPublication() {
+        if (publishBusy) return;
+        explore.loadStatus(tripId).addOnCompleteListener(this, task -> {
+            if (isFinishing() || isDestroyed() || publishBusy) return;
+            if (!task.isSuccessful()) {
+                TnLog.w(TnLog.RETRO, "공개 상태 불러오기 실패", task.getException());
+                hidePublishButtons();
+                publicStatus.setText(R.string.retro_public_error);
+                return;
+            }
+            pubStatus = task.getResult();
+            renderPublication(pubStatus);
+        });
+    }
+
+    private void hidePublishButtons() {
+        publishButton.setVisibility(View.GONE);
+        publishSecondaryButton.setVisibility(View.GONE);
+        unpublishButton.setVisibility(View.GONE);
+    }
+
+    private void showButton(@NonNull android.widget.Button button, int text, @NonNull View.OnClickListener click) {
+        button.setText(text);
+        button.setOnClickListener(click);
+        button.setVisibility(View.VISIBLE);
+    }
+
+    private void renderPublication(@NonNull com.example.tteonam.data.ExploreRepository.Status st) {
+        hidePublishButtons();
+        boolean agreedByMe = Boolean.TRUE.equals(st.myConsent);
+        if (st.isPublished() && st.publicationId != null) {
+            publicStatus.setText(getString(R.string.retro_public_published, (int) st.likeCount,
+                    st.anonymous ? " · 익명" : ""));
+            String id = st.publicationId;
+            showButton(publishButton, R.string.retro_publish_view, v -> openPublic(id));
+            showButton(publishSecondaryButton, R.string.retro_publish_update, v -> showPublishDialog());
+            unpublishButton.setVisibility(View.VISIBLE);
+        } else if (st.publicationId != null) {
+            // 숨김(hidden): 누군가 동의를 거뒀다
+            publicStatus.setText(R.string.retro_public_hidden);
+            if (!agreedByMe) showButton(publishButton, R.string.retro_consent_agree, v -> changeConsent(true));
+            unpublishButton.setVisibility(View.VISIBLE);
+        } else if (st.allAgreed) {
+            publicStatus.setText(getString(R.string.retro_public_ready, st.memberCount));
+            showButton(publishButton, R.string.retro_publish, v -> showPublishDialog());
+            showButton(publishSecondaryButton, R.string.retro_consent_withdraw, v -> changeConsent(false));
+        } else {
+            publicStatus.setText(getString(R.string.retro_public_waiting, st.agreedCount, st.memberCount,
+                    getString(agreedByMe ? R.string.retro_public_mine_yes : R.string.retro_public_mine_no)));
+            if (agreedByMe) {
+                showButton(publishSecondaryButton, R.string.retro_consent_withdraw, v -> changeConsent(false));
+            } else {
+                showButton(publishButton, R.string.retro_consent_agree, v -> changeConsent(true));
+            }
+        }
+    }
+
+    private void changeConsent(boolean agreed) {
+        if (publishBusy) return;
+        Runnable apply = () -> {
+            publishBusy = true;
+            hidePublishButtons();
+            explore.setConsent(tripId, agreed).addOnCompleteListener(this, task -> {
+                publishBusy = false;
+                if (!task.isSuccessful()) {
+                    TnLog.w(TnLog.RETRO, "공유 동의 바꾸기 실패", task.getException());
+                    Toast.makeText(this, R.string.retro_consent_failed, Toast.LENGTH_SHORT).show();
+                }
+                loadPublication();
+            });
+        };
+        if (agreed) {
+            apply.run();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.retro_withdraw_confirm)
+                .setPositiveButton(R.string.retro_consent_withdraw, (d, w) -> apply.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showPublishDialog() {
+        if (publishBusy || detail == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(24 * density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, Math.round(8 * density), pad, 0);
+        android.widget.RadioGroup modes = new android.widget.RadioGroup(this);
+        android.widget.RadioButton story = new android.widget.RadioButton(this);
+        story.setId(View.generateViewId());
+        story.setText(R.string.retro_publish_story);
+        story.setEnabled(detail.story != null);
+        android.widget.RadioButton chaptersMode = new android.widget.RadioButton(this);
+        chaptersMode.setId(View.generateViewId());
+        chaptersMode.setText(R.string.retro_publish_chapters);
+        modes.addView(story);
+        modes.addView(chaptersMode);
+        modes.check(detail.story != null ? story.getId() : chaptersMode.getId());   // 기본: AI 글
+        box.addView(modes);
+        android.widget.CheckBox anonymous = new android.widget.CheckBox(this);
+        anonymous.setText(R.string.retro_publish_anonymous);
+        anonymous.setChecked(pubStatus != null && pubStatus.anonymous);
+        box.addView(anonymous);
+        TextView note = new TextView(this);
+        note.setText(R.string.retro_publish_note);
+        note.setTextSize(12);
+        note.setTextColor(getColor(R.color.tn_text_secondary));
+        note.setPadding(0, Math.round(8 * density), 0, 0);
+        box.addView(note);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.retro_publish_title)
+                .setView(box)
+                .setPositiveButton(R.string.retro_publish_confirm, (d, w) -> publish(
+                        modes.getCheckedRadioButtonId() == story.getId() ? "story" : "chapters",
+                        anonymous.isChecked()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void publish(@NonNull String mode, boolean anonymous) {
+        publishBusy = true;
+        hidePublishButtons();
+        publicStatus.setText(R.string.retro_saving);
+        explore.publish(tripId, retroId, mode, anonymous).addOnCompleteListener(task -> {
+            publishBusy = false;
+            if (isFinishing() || isDestroyed()) return;
+            if (!task.isSuccessful()) {
+                TnLog.w(TnLog.RETRO, "회고록 공개 실패", task.getException());
+                Toast.makeText(this, BackendErrors.forPublish(task.getException()), Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, R.string.retro_publish_done, Toast.LENGTH_SHORT).show();
+            }
+            loadPublication();
+        });
+    }
+
+    private void confirmUnpublish() {
+        if (publishBusy) return;
+        new MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.retro_unpublish_confirm)
+                .setPositiveButton(R.string.retro_unpublish, (d, w) -> {
+                    publishBusy = true;
+                    hidePublishButtons();
+                    explore.unpublish(tripId).addOnCompleteListener(task -> {
+                        publishBusy = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        if (!task.isSuccessful()) {
+                            TnLog.w(TnLog.RETRO, "공개 취소 실패", task.getException());
+                            Toast.makeText(this, BackendErrors.message(task.getException()),
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, R.string.retro_unpublish_done, Toast.LENGTH_SHORT).show();
+                        }
+                        loadPublication();
+                    });
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void openPublic(@NonNull String publicationId) {
+        TnLog.i(TnLog.SCREEN, "RetroViewActivity → PublicRetroActivity");
+        Intent intent = new Intent(this, PublicRetroActivity.class);
+        intent.putExtra(PublicRetroActivity.EXTRA_PUBLICATION_ID, publicationId);
+        startActivity(intent);
     }
 
     private void render(@NonNull RetroRepository.RetroDetail d) {

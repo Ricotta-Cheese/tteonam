@@ -15,14 +15,14 @@ import java.util.UUID;
 // 회고 한 편의 작성 상태(10 회고 질문 화면).
 // Firestore 계약: trips/{tripId}/retrospectives/{retroId}
 //   authorId, title(1~80자), chapters{q1..qN: {question(1~60자), answer(0~300자), photoId}}, createdAt, updatedAt
-//   N은 3~5(firestore.rules validChapters). 예전 회고는 question이 없고 고정 질문 5개(strings.xml retro_questions)를 쓴다.
-// 질문은 AI 질문(generateRetrospectiveQuestions, 앞의 5개까지) 또는 고정 질문 5개다.
+//   N은 3~8(firestore.rules validChapters, 서버 MAX_CHAPTERS와 같다). 예전 회고는 question이 없고 고정 질문 5개(strings.xml retro_questions)를 쓴다.
+// 질문은 AI 질문(generateRetrospectiveQuestions, 3~8개) 또는 고정 질문 5개다.
 // 예시 답변(options)은 기기 초안에만 두고 서버에는 저장하지 않는다.
 // 규칙이 모든 챕터에 사진을 요구하므로 사진이 다 골라져야 저장할 수 있다.
 public final class RetroDraft {
 
     public static final int MIN_QUESTIONS = 3;
-    public static final int MAX_QUESTIONS = 5;
+    public static final int MAX_QUESTIONS = 8;
     public static final int MAX_QUESTION_LENGTH = 60;
     public static final int MAX_ANSWER_LENGTH = 300;
     public static final int MAX_TITLE_LENGTH = 80;
@@ -33,6 +33,9 @@ public final class RetroDraft {
     public int currentIndex;
     // AI가 만든 질문이면 true(화면 안내용)
     public boolean aiQuestions;
+    // 마지막 질문: 둘러보기 공유 동의. 아직 답하지 않았으면 null. 서버의 publishConsents에 저장한다.
+    // currentIndex == size()이면 이 동의 페이지다.
+    @Nullable public Boolean shareConsent;
     @NonNull private final String[] questions;
     @NonNull private final String[] answers;
     @NonNull private final String[] photoIds;
@@ -40,7 +43,7 @@ public final class RetroDraft {
 
     public RetroDraft(@NonNull String retroId, boolean created, @NonNull String[] questions) {
         if (questions.length < MIN_QUESTIONS || questions.length > MAX_QUESTIONS) {
-            throw new IllegalArgumentException("질문은 3~5개예요");
+            throw new IllegalArgumentException("질문은 " + MIN_QUESTIONS + "~" + MAX_QUESTIONS + "개예요");
         }
         this.retroId = retroId;
         this.created = created;
@@ -147,7 +150,7 @@ public final class RetroDraft {
         return chapters;
     }
 
-    // 서버의 chapters 맵으로 초안을 만든다. q1부터 이어지는 챕터만 읽고(3~5개),
+    // 서버의 chapters 맵으로 초안을 만든다. q1부터 이어지는 챕터만 읽고(3~8개),
     // 질문 문구가 없으면 fallbackQuestions[i](고정 질문)를 쓴다. 형식이 다른 값은 비워 둔다.
     @NonNull
     public static RetroDraft fromChapters(@NonNull String retroId, boolean created,

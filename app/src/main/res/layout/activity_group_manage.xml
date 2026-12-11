@@ -95,14 +95,43 @@
                 android:orientation="horizontal"
                 android:padding="12dp">
 
-                <com.google.android.material.imageview.ShapeableImageView
-                    android:id="@+id/ivGroupImage"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_basic_group_image"
-                    android:clipToOutline="true"
-                    android:scaleType="centerCrop"
-                    app:shapeAppearanceOverlay="@style/RoundedImage"/>
+                <!-- 대표 이미지. 방장은 눌러서 바꿀 수 있다(카메라 배지 표시). -->
+                <FrameLayout
+                    android:id="@+id/groupImageArea"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp">
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/ivGroupImage"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_basic_group_image"
+                        android:clipToOutline="true"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        app:shapeAppearanceOverlay="@style/RoundedImage"/>
+
+                    <ImageView
+                        android:id="@+id/ivGroupImageEdit"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="bottom|end"
+                        android:background="@drawable/bg_cover_edit_badge"
+                        android:importantForAccessibility="no"
+                        android:padding="4dp"
+                        android:src="@drawable/ic_camera"
+                        android:visibility="gone"
+                        app:tint="#FFFFFF" />
+
+                    <ProgressBar
+                        android:id="@+id/coverProgress"
+                        style="?android:attr/progressBarStyleSmall"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"

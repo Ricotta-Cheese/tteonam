@@ -139,6 +139,12 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".PublicRetroActivity"
+            android:exported="false"
+            android:label="@string/title_explore"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".GroupCreateActivity"
             android:exported="false"
             android:label="@string/title_group_create"

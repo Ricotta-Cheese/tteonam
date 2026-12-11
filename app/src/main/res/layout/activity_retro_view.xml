@@ -286,7 +286,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
 
-                <!-- 공개 설정: 서버의 발행 기능이 아직 없어 비활성 -->
+                <!-- 17 둘러보기 공개: 그룹 전원 동의 + 내가 공개 (getPublicationStatus로 상태를 그린다) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -295,22 +295,53 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/public_switch"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="false"
-                        android:enabled="false"
-                        android:text="@string/retro_public_label"
-                        android:textColor="@color/tn_text" />
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/retro_public_note"
+                        android:text="@string/retro_public_label"
+                        android:textColor="@color/tn_text"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/public_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="@string/retro_public_loading"
                         android:textColor="@color/tn_text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btn_publish"
+                        style="@style/Widget.Tteonam.Button.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btn_publish_secondary"
+                            style="@style/Widget.Tteonam.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/btn_unpublish"
+                            style="@style/Widget.Tteonam.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/retro_unpublish"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <Button

@@ -52,6 +52,13 @@ public class AuthRepository {
         return TnLog.track(TnLog.AUTH, "signUp", auth.createUserWithEmailAndPassword(email, password));
     }
 
+    // 비밀번호 변경 메일: 메일의 링크에서 새 비밀번호를 정한다. 메일 문구는 한국어로 보낸다.
+    @NonNull
+    public Task<Void> sendPasswordReset(@NonNull String email) {
+        auth.setLanguageCode("ko");
+        return TnLog.track(TnLog.AUTH, "sendPasswordReset", auth.sendPasswordResetEmail(email));
+    }
+
     public void signOut() {
         TnLog.i(TnLog.AUTH, "로그아웃");
         auth.signOut();

@@ -15,6 +15,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -23,7 +24,10 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.tteonam.auth.AuthErrorMessages;
+import com.example.tteonam.auth.AuthValidator;
 import com.example.tteonam.auth.LoginViewModel;
+import com.example.tteonam.data.AuthRepository;
 import com.example.tteonam.util.TnLog;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -107,11 +111,54 @@ public class LoginActivity extends AppCompatActivity {
         signUpButton.setOnClickListener(v ->
                 signUpLauncher.launch(new Intent(this, SignUpActivity.class)));
 
-        // 비밀번호 찾기·Google 로그인은 다음 단계에서 연결한다. 지금은 준비 중 안내만 한다.
-        View.OnClickListener comingSoon = v ->
-                Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show();
-        findViewById(R.id.forgot_password_button).setOnClickListener(comingSoon);
-        findViewById(R.id.google_button).setOnClickListener(comingSoon);
+        findViewById(R.id.forgot_password_button).setOnClickListener(v -> showPasswordResetDialog());
+        // Google 로그인은 다음 단계에서 연결한다. 지금은 준비 중 안내만 한다.
+        findViewById(R.id.google_button).setOnClickListener(v ->
+                Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show());
+    }
+
+    // 비밀번호 찾기 = 비밀번호 변경 메일 보내기. 메일의 링크에서 새 비밀번호를 정한 뒤 다시 로그인한다.
+    private void showPasswordResetDialog() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_password_reset, null);
+        TextInputLayout layout = view.findViewById(R.id.reset_email_layout);
+        TextInputEditText input = view.findViewById(R.id.reset_email_input);
+        CharSequence typed = emailInput.getText();
+        if (typed != null) input.setText(typed.toString().trim());
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("비밀번호 변경")
+                .setView(view)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("메일 보내기", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+            String email = AuthValidator.normalizeEmail(input.getText() == null ? null : input.getText().toString());
+            String error = AuthValidator.validateEmail(email);
+            layout.setError(error);
+            if (error != null) return;
+            b.setEnabled(false);
+            TnLog.i(TnLog.AUTH, "비밀번호 변경 메일 요청");
+            new AuthRepository(this).sendPasswordReset(email).addOnCompleteListener(this, task -> {
+                b.setEnabled(true);
+                String message = task.isSuccessful() ? null
+                        : AuthErrorMessages.forPasswordReset(task.getException());
+                if (message != null) {
+                    TnLog.w(TnLog.AUTH, "비밀번호 변경 메일 실패", task.getException());
+                    layout.setError(message);
+                    return;
+                }
+                dialog.dismiss();
+                emailInput.setText(email);
+                new AlertDialog.Builder(this)
+                        .setTitle("메일을 보냈어요")
+                        .setMessage(email + " 로 비밀번호 변경 링크를 보냈어요.\n"
+                                + "메일의 링크에서 새 비밀번호를 정한 뒤 다시 로그인해 주세요.\n\n"
+                                + "가입한 이메일이 맞는지, 스팸함에 들어가지 않았는지도 확인해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show();
+            });
+        }));
+        dialog.show();
     }
 
     private void requestLocalNetworkPermissionForEmulator() {

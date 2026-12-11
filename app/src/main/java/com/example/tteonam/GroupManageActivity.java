@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +16,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -37,6 +39,7 @@ import com.example.tteonam.databinding.ActivityGroupManageBinding;
 import com.example.tteonam.databinding.ItemGroupRowBinding;
 import com.example.tteonam.databinding.ItemMemberBinding;
 import com.example.tteonam.util.TnLog;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
@@ -48,6 +51,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 // [병합 전] import android.net.Uri;
 // [병합 전] import android.util.Log;
 // [병합 전] import androidx.activity.result.ActivityResult;
@@ -70,6 +76,18 @@ public class GroupManageActivity extends AuthenticatedActivity {
     private final ArrayList<Member> members = new ArrayList<>();
     private MemberAdapter adapter;
     private boolean issuingInvite = false;
+    private static final ExecutorService IMAGE_IO = Executors.newSingleThreadExecutor();
+    private boolean uploadingCover = false;
+
+    // 방장이 대표 이미지를 바꿀 때 쓰는 사진 선택기
+    private final ActivityResultLauncher<PickVisualMediaRequest> coverPicker = registerForActivityResult(
+            new ActivityResultContracts.PickVisualMedia(), uri -> {
+                if (uri == null) {
+                    TnLog.d(TnLog.GROUP, "대표 이미지 변경 취소");
+                    return;
+                }
+                uploadCover(uri);
+            });
 
     // 만료 시간 표시를 1분마다 갱신
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -303,8 +321,13 @@ public class GroupManageActivity extends AuthenticatedActivity {
     }
 
     private void loadCover(@NonNull TripRepository.TripInfo info) {
-        if (info.coverImagePath == null) return;
-        repository.loadCover(info.coverImagePath).addOnSuccessListener(this, bytes -> {
+        if (info.coverImagePath == null) {
+            binding.ivGroupImage.setImageDrawable(null);   // 다른 그룹의 사진이 남지 않게
+            return;
+        }
+        String path = info.coverImagePath;
+        repository.loadCover(path).addOnSuccessListener(this, bytes -> {
+            if (trip == null || !path.equals(trip.coverImagePath)) return;   // 그 사이 다른 그룹으로 바뀜
             Bitmap bitmap = JpegEncoder.decode(bytes);
             if (bitmap != null) {
                 binding.ivGroupImage.setImageBitmap(bitmap);
@@ -312,6 +335,43 @@ public class GroupManageActivity extends AuthenticatedActivity {
                 TnLog.w(TnLog.GROUP, "대표 이미지 디코딩 실패: " + info.coverImagePath);
             }
         });
+    }
+
+    // 대표 이미지 바꾸기(방장만): 새 파일로 올린 뒤 updateTrip으로 경로를 바꾼다.
+    // 이전 파일은 덮어쓰지 않는다(Storage 규칙이 덮어쓰기를 막음).
+    private void pickCover() {
+        if (trip == null || uploadingCover) return;
+        coverPicker.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
+    }
+
+    private void uploadCover(@NonNull Uri uri) {
+        if (trip == null || uploadingCover) return;
+        String tripId = trip.tripId;
+        String assetId = UUID.randomUUID().toString();
+        TnLog.i(TnLog.GROUP, "대표 이미지 변경 요청: " + tripId);
+        setCoverBusy(true);
+        Tasks.call(IMAGE_IO, () -> JpegEncoder.encodeCover(getContentResolver(), uri))
+                .continueWithTask(t -> repository.setCover(tripId, assetId, t.getResult()))
+                .addOnCompleteListener(this, t -> {
+                    setCoverBusy(false);
+                    if (!t.isSuccessful()) {
+                        TnLog.w(TnLog.GROUP, "대표 이미지 변경 실패", t.getException());
+                        Toast.makeText(this, "대표 이미지를 바꾸지 못했어요. "
+                                + BackendErrors.message(t.getException()), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    TnLog.i(TnLog.GROUP, "대표 이미지 변경 완료: " + tripId);
+                    Toast.makeText(this, "대표 이미지를 바꿨어요", Toast.LENGTH_SHORT).show();
+                    loadTrip();
+                });
+    }
+
+    private void setCoverBusy(boolean busy) {
+        uploadingCover = busy;
+        binding.coverProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
+        binding.ivGroupImage.setAlpha(busy ? 0.5f : 1f);
     }
 
     private void issueInvite() {
@@ -454,6 +514,14 @@ public class GroupManageActivity extends AuthenticatedActivity {
         FirebaseUser user = FirebaseProvider.get(this).getAuth().getCurrentUser();
         boolean canInvite = trip.isOwner(user == null ? null : user.getUid()) && trip.isActive();
         binding.inviteCard.setVisibility(canInvite ? View.VISIBLE : View.GONE);
+        // 대표 이미지는 방장만 바꿀 수 있다(updateTrip, Storage 규칙). 끝난 여행도 바꿀 수 있다.
+        boolean canEditCover = trip.isOwner(user == null ? null : user.getUid());
+        binding.ivGroupImageEdit.setVisibility(canEditCover ? View.VISIBLE : View.GONE);
+        binding.groupImageArea.setOnClickListener(canEditCover ? v -> pickCover() : null);
+        binding.groupImageArea.setClickable(canEditCover);
+        binding.groupImageArea.setContentDescription(canEditCover ? "대표 이미지 바꾸기" : null);
+        binding.groupImageArea.setImportantForAccessibility(canEditCover
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         binding.btnEndTrip.setVisibility(canInvite ? View.VISIBLE : View.GONE);
         binding.btnEndTrip.setAlpha(ServerClock.now() >= trip.endableFrom() ? 1f : 0.5f);
         renderInvite();

@@ -48,6 +48,25 @@ public final class AuthErrorMessages {
         return unknown();
     }
 
+    // 비밀번호 변경 메일. 가입되지 않은 이메일이어도 같은 안내를 보여 줘서
+    // 어떤 이메일이 가입돼 있는지 알 수 없게 한다(null = 성공처럼 안내).
+    @Nullable
+    public static String forPasswordReset(@Nullable Exception error) {
+        if (error == null || error instanceof FirebaseAuthInvalidUserException) {
+            return null;
+        }
+        if (error instanceof FirebaseNetworkException) {
+            return "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+        }
+        if (error instanceof FirebaseTooManyRequestsException) {
+            return "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.";
+        }
+        if (error instanceof FirebaseAuthInvalidCredentialsException) {
+            return "이메일 형식이 올바르지 않아요.";
+        }
+        return unknown();
+    }
+
     @NonNull
     public static String forSignUp(@Nullable Exception error) {
         if (error instanceof FirebaseNetworkException) {

@@ -49,6 +49,18 @@ public class RetroDraftTest {
     }
 
     @Test
+    public void upToEightQuestionsFitRules() {
+        RetroDraft draft = new RetroDraft("r", false, new String[]{"1", "2", "3", "4", "5", "6", "7", "8"});
+        for (int i = 0; i < draft.size(); i++) draft.setPhotoId(i, "p" + i);
+        assertEquals(8, draft.toChapters().size());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void nineQuestionsAreTooMany() {
+        new RetroDraft("r", false, new String[]{"1", "2", "3", "4", "5", "6", "7", "8", "9"});
+    }
+
+    @Test
     public void questionTextIsClippedToSixty() {
         StringBuilder longQ = new StringBuilder();
         for (int i = 0; i < 70; i++) longQ.append('가');
@@ -134,19 +146,19 @@ public class RetroDraftTest {
     }
 
     @Test
-    public void aiDraftTakesFirstFiveAndSelectablePhotos() {
+    public void aiDraftTakesUpToEightAndSelectablePhotos() {
         java.util.List<RetroRepository.AiQuestion> list = new java.util.ArrayList<>();
-        for (int i = 1; i <= 7; i++) {
+        for (int i = 1; i <= 9; i++) {
             list.add(new RetroRepository.AiQuestion("질문 " + i,
                     java.util.Arrays.asList("other" + i, "mine" + i),
                     java.util.Arrays.asList("가", "나", " ", "라")));
         }
         Map<String, RetroRepository.RetroPhoto> mine = new HashMap<>();
-        for (int i = 1; i <= 7; i++) mine.put("mine" + i, null);
+        for (int i = 1; i <= 9; i++) mine.put("mine" + i, null);
         RetroDraft draft = com.example.tteonam.RetroQuestionActivity.buildAiDraft("uid", list, mine);
-        assertEquals(5, draft.size());
+        assertEquals(8, draft.size());             // 서버가 더 줘도 8개까지
         assertTrue(draft.aiQuestions);
-        assertEquals("질문 5", draft.question(4));
+        assertEquals("질문 8", draft.question(7));
         assertEquals("mine1", draft.photoId(0));   // 내가 고를 수 없는 사진은 건너뛴다
         assertEquals(3, draft.options(0).size());  // 빈 예시는 뺀다
         assertNull(com.example.tteonam.RetroQuestionActivity.buildAiDraft("uid", list.subList(0, 2), mine));

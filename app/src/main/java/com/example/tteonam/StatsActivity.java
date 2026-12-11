@@ -91,6 +91,11 @@ public class StatsActivity extends AuthenticatedActivity {
             startActivity(new Intent(this, TravelTypeActivity.class));
         });
         binding.cardAward.setOnClickListener(v -> {
+            // 어워드는 여행이 끝난 뒤에 공개한다.
+            if (trip != null && trip.isActive()) {
+                Toast.makeText(this, R.string.award_locked, Toast.LENGTH_SHORT).show();
+                return;
+            }
             TnLog.i(TnLog.SCREEN, "StatsActivity → AwardActivity");
             startActivity(new Intent(this, AwardActivity.class));
         });
@@ -102,6 +107,7 @@ public class StatsActivity extends AuthenticatedActivity {
                     if (info == null) throw new IllegalStateException("참여 중인 여행이 없어요");
                     trip = info;
                     binding.tvTripInfo.setText(tripInfo(info, -1));
+                    binding.cardAward.setText(info.isActive() ? "멤버 어워드 🔒" : "멤버 어워드 보기 ›");
                     return repository.refreshTripStats(info.tripId);
                 })
                 .addOnCompleteListener(this, task -> {

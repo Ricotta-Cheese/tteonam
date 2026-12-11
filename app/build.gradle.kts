@@ -29,12 +29,17 @@ val firebaseCloud: Map<String, String> = run {
     }
     val clientInfo = client["client_info"] as Map<String, Any?>
     val apiKey = (client["api_key"] as List<Map<String, Any?>>).first()["current_key"] as String
+    // Google 로그인용 웹 클라이언트 ID(client_type 3). 콘솔에서 Google 로그인을 켜기 전 파일이면 비어 있다.
+    val webClientId = (client["oauth_client"] as? List<Map<String, Any?>>).orEmpty()
+        .firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+        ?.get("client_id") as? String ?: ""
     mapOf(
         "projectId" to project["project_id"] as String,
         "storageBucket" to project["storage_bucket"] as String,
         "gcmSenderId" to project["project_number"] as String,
         "appId" to clientInfo["mobilesdk_app_id"] as String,
         "apiKey" to apiKey,
+        "webClientId" to webClientId,
     )
 }
 
@@ -63,6 +68,7 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseCloud["apiKey"]))
         buildConfigField("String", "FIREBASE_STORAGE_BUCKET", quoted(firebaseCloud["storageBucket"]))
         buildConfigField("String", "FIREBASE_GCM_SENDER_ID", quoted(firebaseCloud["gcmSenderId"]))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoted(firebaseCloud["webClientId"]))
     }
 
     buildFeatures {
@@ -109,6 +115,11 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.storage)
     implementation(libs.firebase.functions)
+
+    // Google 로그인(Credential Manager → Firebase Auth)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)

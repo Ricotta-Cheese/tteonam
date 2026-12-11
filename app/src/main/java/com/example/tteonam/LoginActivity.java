@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -17,6 +18,13 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -29,6 +37,8 @@ import com.example.tteonam.auth.AuthValidator;
 import com.example.tteonam.auth.LoginViewModel;
 import com.example.tteonam.data.AuthRepository;
 import com.example.tteonam.util.TnLog;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -52,8 +62,12 @@ public class LoginActivity extends AppCompatActivity {
     private TextView formErrorText;
     private TextView infoText;
     private Button loginButton;
+    private Button googleButton;
     private TextView signUpButton;
     private ProgressBar progress;
+
+    // 계정 선택 창이 떠 있는 동안 화면이 닫히면 요청을 취소한다.
+    private CancellationSignal googleCancel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,6 +107,7 @@ public class LoginActivity extends AppCompatActivity {
         formErrorText = findViewById(R.id.form_error_text);
         infoText = findViewById(R.id.info_text);
         loginButton = findViewById(R.id.login_button);
+        googleButton = findViewById(R.id.google_button);
         signUpButton = findViewById(R.id.sign_up_button);
         progress = findViewById(R.id.login_progress);
     }
@@ -112,9 +127,72 @@ public class LoginActivity extends AppCompatActivity {
                 signUpLauncher.launch(new Intent(this, SignUpActivity.class)));
 
         findViewById(R.id.forgot_password_button).setOnClickListener(v -> showPasswordResetDialog());
-        // Google 로그인은 다음 단계에서 연결한다. 지금은 준비 중 안내만 한다.
-        findViewById(R.id.google_button).setOnClickListener(v ->
-                Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show());
+        googleButton.setOnClickListener(v -> startGoogleSignIn());
+    }
+
+    // Google 로그인: Credential Manager로 계정 선택 창을 띄워 ID 토큰을 받고, Firebase에 넘긴다.
+    private void startGoogleSignIn() {
+        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isEmpty()) {
+            // google-services.json에 웹 클라이언트 ID가 없다(콘솔에서 Google 로그인을 켜고 파일을 다시 받아야 함).
+            TnLog.w(TnLog.AUTH, "GOOGLE_WEB_CLIENT_ID 비어 있음 → Google 로그인 불가");
+            Toast.makeText(this, R.string.coming_soon, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!viewModel.beginGoogleSignIn()) {
+            return;
+        }
+        infoText.setVisibility(View.GONE);
+        TnLog.i(TnLog.AUTH, "Google 계정 선택 창 열기");
+
+        GetSignInWithGoogleOption option =
+                new GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build();
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(option)
+                .build();
+        googleCancel = new CancellationSignal();
+        CredentialManager.create(this).getCredentialAsync(this, request, googleCancel,
+                ContextCompat.getMainExecutor(this),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse response) {
+                        googleCancel = null;
+                        onGoogleCredential(response.getCredential());
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException e) {
+                        googleCancel = null;
+                        TnLog.d(TnLog.AUTH, "Google 계정 선택 실패", e);
+                        viewModel.failGoogleSignIn(AuthErrorMessages.forGoogleSignIn(e));
+                    }
+                });
+    }
+
+    private void onGoogleCredential(Credential credential) {
+        if (credential instanceof CustomCredential
+                && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+            try {
+                String idToken = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
+                viewModel.signInWithGoogle(idToken);
+                return;
+            } catch (RuntimeException e) {
+                TnLog.w(TnLog.AUTH, "Google ID 토큰 해석 실패", e);
+            }
+        } else {
+            TnLog.w(TnLog.AUTH, "예상하지 못한 자격 증명 형식: " + credential.getType());
+        }
+        viewModel.failGoogleSignIn(AuthErrorMessages.forGoogleSignIn(null));
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (googleCancel != null) {
+            googleCancel.cancel();
+            googleCancel = null;
+            // 화면 회전 등으로 다시 만들어질 때 ViewModel이 LOADING에 멈추지 않게 한다.
+            viewModel.failGoogleSignIn(null);
+        }
+        super.onDestroy();
     }
 
     // 비밀번호 찾기 = 비밀번호 변경 메일 보내기. 메일의 링크에서 새 비밀번호를 정한 뒤 다시 로그인한다.
@@ -200,6 +278,7 @@ public class LoginActivity extends AppCompatActivity {
 
         progress.setVisibility(loading ? View.VISIBLE : View.GONE);
         loginButton.setEnabled(!loading);
+        googleButton.setEnabled(!loading);
         signUpButton.setEnabled(!loading);
         emailInput.setEnabled(!loading);
         passwordInput.setEnabled(!loading);

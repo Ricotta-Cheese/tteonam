@@ -11,6 +11,7 @@ import com.google.android.gms.tasks.Task;
 import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
@@ -50,6 +51,14 @@ public class AuthRepository {
     public Task<AuthResult> signUp(@NonNull String email, @NonNull String password) {
         // [병합 전] return auth.createUserWithEmailAndPassword(email, password);
         return TnLog.track(TnLog.AUTH, "signUp", auth.createUserWithEmailAndPassword(email, password));
+    }
+
+    // Google 계정의 ID 토큰으로 로그인한다. 처음 로그인한 사용자는 users/{uid}가 없으므로
+    // 홈 화면이 닉네임 입력(NEEDS_PROFILE)으로 안내한다. 여기서 프로필을 만들지 않는다.
+    @NonNull
+    public Task<AuthResult> signInWithGoogle(@NonNull String idToken) {
+        return TnLog.track(TnLog.AUTH, "signInWithGoogle",
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)));
     }
 
     // 비밀번호 변경 메일: 메일의 링크에서 새 비밀번호를 정한다. 메일 문구는 한국어로 보낸다.

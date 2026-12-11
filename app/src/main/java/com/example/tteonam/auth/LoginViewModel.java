@@ -59,6 +59,36 @@ public class LoginViewModel extends AndroidViewModel {
         return repository.getCurrentUser() != null;
     }
 
+    // Google 버튼을 눌렀을 때: 다른 로그인이 진행 중이 아니면 LOADING으로 바꾸고 true.
+    // true일 때만 화면이 계정 선택 창을 띄운다(두 번 눌러도 한 번만 뜬다).
+    public boolean beginGoogleSignIn() {
+        UiState current = state.getValue();
+        if (current != null && current.status != Status.IDLE) {
+            return false;
+        }
+        state.setValue(new UiState(Status.LOADING, null, null, null));
+        return true;
+    }
+
+    // 계정 선택 창에서 받은 ID 토큰으로 Firebase에 로그인한다. beginGoogleSignIn() 다음에 부른다.
+    public void signInWithGoogle(@NonNull String idToken) {
+        repository.signInWithGoogle(idToken).addOnCompleteListener(task -> {
+            if (task.isSuccessful()) {
+                TnLog.i(TnLog.AUTH, "Google 로그인 성공: uid=" + TnLog.shortId(
+                        repository.getCurrentUser() == null ? null : repository.getCurrentUser().getUid()));
+                state.setValue(new UiState(Status.SUCCESS, null, null, null));
+            } else {
+                TnLog.d(TnLog.AUTH, "Google 로그인 실패", task.getException());
+                failGoogleSignIn(AuthErrorMessages.forGoogleSignIn(task.getException()));
+            }
+        });
+    }
+
+    // 계정 선택이 끝나지 못했을 때. message가 null이면(사용자가 취소) 안내 없이 원래 상태로 돌아간다.
+    public void failGoogleSignIn(@Nullable String message) {
+        state.setValue(new UiState(Status.IDLE, null, null, message));
+    }
+
     public void signIn(@Nullable String rawEmail, @Nullable String rawPassword) {
         UiState current = state.getValue();
         if (current != null && current.status != Status.IDLE) {

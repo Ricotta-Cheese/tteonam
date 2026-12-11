@@ -22,7 +22,6 @@
         android:textAppearance="@style/TextAppearance.Tteonam.Display"
         android:textColor="@color/tn_ink" />
 
-    <!-- 보기 전환: 하나만 선택됨 -->
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/albumModeGroup"
         android:layout_width="match_parent"
@@ -38,41 +37,67 @@
             android:id="@+id/allAlbumButton"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="전체"
-            android:textSize="15sp"/>
+            android:maxLines="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:textSize="15sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/myAlbumButton"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="내 사진"
-            android:textSize="15sp"/>
+            android:maxLines="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:textSize="15sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/locationAlbumButton"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="장소별"
-            android:textSize="15sp"/>
+            android:maxLines="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:textSize="15sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
-        <!-- 아직 서버에 올리지 않은 사진 (Room) -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/unuploadedAlbumButton"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="미업로드"
-            android:textSize="13sp"/>
+            android:maxLines="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:textSize="15sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
-    <!-- 사진 누르면 PhotoDetailActivity(08) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/photoList"
         android:layout_width="match_parent"
@@ -84,7 +109,6 @@
         android:paddingEnd="12dp"
         android:paddingBottom="16dp" />
 
-    <!-- 길게 눌러 선택 모드일 때만 보임: N장 선택됨 · 취소 · 저장(갤러리 Pictures/떠남) -->
     <LinearLayout
         android:id="@+id/selectionBar"
         android:layout_width="match_parent"
